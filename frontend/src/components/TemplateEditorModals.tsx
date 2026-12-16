@@ -1675,7 +1675,7 @@ export function WordEditorModal({ file, onClose, onSaved }: { file: any; onClose
       }
     }
     if (editor) load()
-  }, [editor, file.key])
+  }, [editor, file.key]) // eslint-disable-line react-hooks/exhaustive-deps -- file baru = file.key berubah
 
   const handleSave = async () => {
     if (!editor) return

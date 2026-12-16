@@ -7,6 +7,7 @@ import { Hammer, Boxes, Scissors, type LucideIcon } from 'lucide-react'
 import { KartuMuat } from '../../components/LayarMuat'
 import { useAuth } from '../../hooks/useAuth'
 import type { Rec } from '../../types/data'
+import { tglLokal } from '../../utils/fmt'
 
 export interface Rentang { dari?: string; ke?: string }
 export type JenisProduksi = 'gergajian' | 'chipper' | 'serpih'
@@ -44,7 +45,7 @@ export function FilterTanggal({ nilai, onUbah, label = 'Periode' }: {
   label?: string
 }) {
   const hariIni = new Date()
-  const iso = (d: Date) => d.toISOString().slice(0, 10)
+  const iso = tglLokal
   const pintasan: [string, () => Rentang][] = [
     ['Bulan ini', () => ({ dari: iso(new Date(hariIni.getFullYear(), hariIni.getMonth(), 1)), ke: iso(hariIni) })],
     ['3 bulan',   () => ({ dari: iso(new Date(hariIni.getFullYear(), hariIni.getMonth() - 2, 1)), ke: iso(hariIni) })],

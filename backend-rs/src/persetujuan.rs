@@ -381,6 +381,12 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
             return galat(StatusCode::FORBIDDEN, "Akun ini tidak diizinkan mengubah data Portal Industri");
         }
     }
+    // ubah/hapus massal SIPASHUT tanpa izin: tolak sekarang, jangan ditahan (pasti gagal saat disetujui)
+    if path.starts_with("/api/laporan/sipashut/") && path.ends_with("/massal") && role != "superadmin"
+        && AuthUser(claims.clone()).butuh_izin(&s.pool, "sipashut_massal").await.is_err()
+    {
+        return galat(StatusCode::FORBIDDEN, "Akun ini tidak diizinkan mengubah/menghapus massal SIPASHUT");
+    }
     // superadmin langsung; role tanpa hak tulis dibiarkan ditolak handler-nya seperti biasa, kecuali
     // viewer/monitor yang diberi izin tulis Portal Industri: mereka ikut alur seperti operator
     // ... dan akun industri sendiri (level 0)
@@ -468,6 +474,14 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
     if bagian.len() > 1 {
         return galat(StatusCode::BAD_REQUEST, "Ajukan satu berkas saja per pengajuan");
     }
+    // cuplikan isi berkas disimpan sejak diajukan: badan mentah dihapus saat diputus, rincian riwayat tetap terbaca
+    let cuplikan = match bagian.first() {
+        Some((n, isi)) => {
+            let (n, isi) = (n.clone(), isi.clone());
+            tokio::task::spawn_blocking(move || crate::unggah_pengukuran::pratinjau_berkas(&n, &isi)).await.ok().flatten()
+        }
+        None => None,
+    };
     let berkas = bagian.into_iter().next().map(|x| x.0);
     let ringkasan = ringkas(&parts.method, &path, json_badan.as_ref(), berkas.as_deref());
     let uid: Option<i32> = claims.sub.parse().ok();
@@ -481,7 +495,7 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
             jalur: jalur.clone(),
             content_type: ct.clone(),
             badan: badan.to_vec(),
-            badan_json: json_badan.clone().map(samarkan),
+            badan_json: json_badan.clone().map(samarkan).or_else(|| cuplikan.map(|c| json!({ ISI_BERKAS: c }))),
             berkas: berkas.clone(),
             diajukan_oleh: uid,
             diajukan_nama: nama.clone(),
@@ -506,6 +520,9 @@ pub async fn tahan(State(s): State<AppState>, req: Request, next: Next) -> Respo
         Err(e) => db::galat_db(e).into_response(),
     }
 }
+
+/// Kunci di `badan_json` untuk cuplikan isi berkas unggahan (multipart tidak punya badan JSON).
+const ISI_BERKAS: &str = "_isi_berkas";
 
 /// Rahasia tidak disimpan terbaca di `badan_json` (hanya untuk ditampilkan; pemutaran memakai `badan`).
 fn samarkan(v: Value) -> Value {
@@ -703,14 +720,15 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
         _ => "(t.modul = ANY($2) OR t.modul = ANY($3) OR t.diajukan_oleh = $1)",
     };
     let sql = format!(
-        "SELECT {KOLOM}, octet_length(t.badan) AS ukuran FROM t_persetujuan t
+        "SELECT {KOLOM}, octet_length(t.badan) AS ukuran,
+                EXTRACT(EPOCH FROM GREATEST(t.diajukan_pada, t.ditinjau_pada, t.diputus_pada))::float8 AS urut FROM t_persetujuan t
          WHERE {syarat}
            AND ($5 = '' OR t.status = $5 OR ($5 = 'terbuka' AND t.status IN ('menunggu','ditinjau','gagal'))
                 OR ($5 = 'selesai' AND t.status IN ('disetujui','ditolak','dibatalkan')))
            AND ($6 = '' OR t.modul = $6)
            AND ($8 OR t.diajukan_role IS DISTINCT FROM 'admin' OR t.modul = 'industri' OR t.diajukan_oleh = $1)
            AND ($7 = '' OR LOWER(t.ringkasan || ' ' || COALESCE(t.diajukan_nama,'') || ' ' || t.id::text) LIKE '%' || $7 || '%')
-         ORDER BY t.diajukan_pada DESC LIMIT 500"
+         ORDER BY urut DESC, t.id DESC LIMIT 500"
     );
     let mut rows = db::semua(
         &s.pool,
@@ -727,7 +745,9 @@ async fn daftar(u: AuthUser, State(s): State<AppState>, Query(a): Query<HashMap<
             sqlx::query(SQL_PLUGIN).bind(lihat_semua).bind(id).bind(&status).bind(&modul).bind(&cari),
         )
         .await?);
-        rows.sort_by(|x, y| y["diajukan_pada"].as_str().cmp(&x["diajukan_pada"].as_str()));
+        // terbaru dulu menurut perubahan terakhir; `diajukan_pada` berbentuk "Fri, 05 Dec …" jadi tak bisa diurut sebagai teks
+        let k = |r: &Map<String, Value>| r["urut"].as_f64().unwrap_or(0.0);
+        rows.sort_by(|x, y| k(y).total_cmp(&k(x)));
         rows.truncate(500);
     }
     Ok(Json(json!({ "data": rows, "modul": modul_json() })).into_response())
@@ -743,7 +763,8 @@ SELECT * FROM (
          CASE p.status WHEN 'diajukan' THEN 'menunggu' ELSE p.status END AS status,
          p.diajukan_oleh, p.diajukan_nama, p.diajukan_pada,
          NULL::text AS ditinjau_nama, p.ditinjau_pada, NULL::text AS diputus_nama, p.diputus_pada,
-         p.catatan, NULL::int AS hasil_status, NULL::bigint AS ukuran
+         p.catatan, NULL::int AS hasil_status, NULL::bigint AS ukuran,
+         EXTRACT(EPOCH FROM GREATEST(p.diajukan_pada, p.ditinjau_pada, p.diputus_pada))::float8 AS urut
     FROM t_plugin_pengajuan p LEFT JOIN m_plugin_app a ON a.id = p.plugin_id
    WHERE ($1::bool OR p.diajukan_oleh = $2::int)
 ) t
@@ -751,7 +772,7 @@ WHERE ($3 = '' OR t.status = $3 OR ($3 = 'terbuka' AND t.status IN ('menunggu','
        OR ($3 = 'selesai' AND t.status IN ('disetujui','ditolak','dibatalkan')))
   AND ($4 = '' OR $4 = 'plugin')
   AND ($5 = '' OR LOWER(t.ringkasan || ' ' || COALESCE(t.diajukan_nama,'') || ' ' || t.id::text) LIKE '%' || $5 || '%')
-ORDER BY t.diajukan_pada DESC LIMIT 500";
+ORDER BY t.urut DESC LIMIT 500";
 
 fn modul_json() -> Value {
     let mut v: Vec<Value> = MODUL.iter().map(|(k, n, c)| json!({ "kunci": k, "nama": n, "cakupan": c })).collect();
@@ -802,7 +823,8 @@ async fn detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> 
     let mut b = muat(&s, id).await?;
     let (t, st) = peran_pengajuan(&s.pool, &u, &b).await?;
     let milik = b.diajukan_oleh.is_some() && b.diajukan_oleh == uid_angka(&u);
-    if !(t || st || milik) {
+    // monitor & superadmin melihat seluruh riwayat (daftar), jadi rinciannya juga boleh dibaca
+    if !(t || st || milik || u.role() == "monitor") {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Bukan peninjau/penyetuju modul ini"));
     }
     // telaah tanpa tulis (`?uji=1`) atas data yang ditahan, selama belum diputuskan
@@ -826,9 +848,25 @@ async fn detail(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) -> 
             .bind(id),
     )
     .await?;
+    let mut data = rows.into_iter().next();
+    let mut isi_berkas = isi_berkas;
+    let mut telaah = telaah;
+    if let Some(Value::Object(bj)) = data.as_mut().and_then(|d| d.get_mut("badan_json")) {
+        if let Some(c) = bj.remove(ISI_BERKAS) {
+            isi_berkas = isi_berkas.or(Some(c));
+        }
+        if let Some(c) = bj.remove(TELAAH) {
+            telaah = telaah.or(Some(c));
+        }
+    }
+    if let Some(d) = data.as_mut() {
+        if d.get("badan_json").is_some_and(|v| v.as_object().is_some_and(|o| o.is_empty())) {
+            d.insert("badan_json".into(), Value::Null);
+        }
+    }
     let alur = semua_alur(&s.pool).await?.remove(&b.modul).unwrap_or_default();
     Ok(Json(json!({
-        "data": rows.into_iter().next(),
+        "data": data,
         "isi_berkas": isi_berkas,
         "telaah": telaah,
         "boleh_tinjau": t && b.status == "menunggu" && !alur.peninjau.is_empty(),
@@ -889,6 +927,7 @@ async fn tolak(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Bada
     if c.is_empty() {
         return Err(salah("Tulis alasan penolakan supaya pengaju tahu yang harus diperbaiki"));
     }
+    simpan_telaah(&s, &b, id).await;
     let n = sqlx::query(&format!(
         "UPDATE t_persetujuan SET status='ditolak', diputus_oleh=$5, diputus_nama=$3, diputus_pada=NOW(), catatan=$4, badan=NULL, {RIWAYAT}
          WHERE id=$1 AND status IN ('menunggu','ditinjau','gagal')"
@@ -969,6 +1008,7 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Ba
     if n == 0 {
         return Err(salah("Pengajuan sedang/sudah diproses penyetuju lain"));
     }
+    simpan_telaah(&s, &b, id).await;
     let (kode, hasil) = match putar(&s, &b).await {
         Ok(x) => x,
         Err(m) => (500, json!({ "error": m })),
@@ -1007,7 +1047,52 @@ async fn setujui(u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>, Ba
 }
 
 /// Jalur yang punya pemeriksaan `?uji=1` tanpa tulis; hasilnya jadi bahan review di layar persetujuan.
-const BISA_DITELAAH: &[&str] = &["/api/laporan/psdh/tarif-lhp", "/api/laporan/psdh/tarif-lhp/upload"];
+const BISA_DITELAAH: &[&str] = &["/api/laporan/psdh/tarif-lhp", "/api/laporan/psdh/tarif-lhp/upload", "/api/pengukuran/upload"];
+
+/// Kunci di `badan_json` untuk salinan telaah saat diputus (telaah langsung butuh badan mentah yang lalu dihapus).
+const TELAAH: &str = "_telaah";
+
+/// Simpan telaah (mis. review tarif PSDH/DR) tepat sebelum diputus supaya rincian riwayat tetap menampilkannya.
+async fn simpan_telaah(s: &AppState, b: &Baris, id: i32) {
+    simpan_isi_berkas(s, b, id).await;
+    let Some(t) = telaah(s, b).await else { return };
+    let _ = sqlx::query(
+        "UPDATE t_persetujuan SET badan_json = CASE WHEN badan_json IS NULL THEN jsonb_build_object($2::text, $3::jsonb)
+                WHEN jsonb_typeof(badan_json) = 'object' THEN badan_json || jsonb_build_object($2::text, $3::jsonb)
+                ELSE badan_json END WHERE id = $1",
+    )
+    .bind(id)
+    .bind(TELAAH)
+    .bind(t)
+    .persistent(false)
+    .execute(&s.pool)
+    .await;
+}
+
+/// Pengajuan dari server/desktop versi lama tak membawa `_isi_berkas`: susun dari badan mentah tepat sebelum
+/// diputus (badan lalu dihapus), supaya rincian per baris tetap terbaca. Cuplikan yang sudah ada tidak ditimpa.
+async fn simpan_isi_berkas(s: &AppState, b: &Baris, id: i32) {
+    let Some(ct) = b.content_type.clone().filter(|c| c.starts_with("multipart/")) else { return };
+    let badan = b.badan.clone();
+    let isi = tokio::task::spawn_blocking(move || {
+        bagian_berkas(&badan, &ct).into_iter().next().and_then(|(n, x)| crate::unggah_pengukuran::pratinjau_berkas(&n, &x))
+    })
+    .await
+    .ok()
+    .flatten();
+    let Some(isi) = isi else { return };
+    let _ = sqlx::query(
+        "UPDATE t_persetujuan SET badan_json = CASE WHEN badan_json IS NULL THEN jsonb_build_object($2::text, $3::jsonb)
+                WHEN jsonb_typeof(badan_json) = 'object' THEN jsonb_build_object($2::text, $3::jsonb) || badan_json
+                ELSE badan_json END WHERE id = $1",
+    )
+    .bind(id)
+    .bind(ISI_BERKAS)
+    .bind(isi)
+    .persistent(false)
+    .execute(&s.pool)
+    .await;
+}
 
 async fn telaah(s: &AppState, b: &Baris) -> Option<Value> {
     let (dasar, query) = b.jalur.split_once('?').unwrap_or((b.jalur.as_str(), ""));
@@ -1017,7 +1102,8 @@ async fn telaah(s: &AppState, b: &Baris) -> Option<Value> {
     let jalur = if query.is_empty() { format!("{dasar}?uji=1") } else { format!("{dasar}?{query}&uji=1") };
     match putar_ke(s, b, &jalur).await {
         Ok((200, v)) => Some(v),
-        Ok((_, v)) => Some(json!({ "galat": v.get("error").cloned().unwrap_or(v) })),
+        // galat per baris (unggah Pengukuran) ikut dibawa supaya layar persetujuan bisa menandai barisnya
+        Ok((_, v)) => Some(json!({ "galat": v.get("error").cloned().unwrap_or(v.clone()), "detail_error": v.get("detail_error").cloned() })),
         Err(e) => Some(json!({ "galat": e })),
     }
 }

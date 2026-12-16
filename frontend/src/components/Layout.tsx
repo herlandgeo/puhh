@@ -9,7 +9,7 @@ import {
   QrCode, Database, LogOut, Bell, Ruler, Users, ClipboardList,
   BarChart3, UserCog, History, Search, Package, Building2,
   ChevronDown, X, Menu, Settings, Leaf, Terminal, Image, Map, Layers, Tractor,
-  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock, Sparkles, Volume2, VolumeX,
+  WifiOff, Factory, Moon, Sun, PanelLeftClose, PanelLeftOpen, Clock, Lock, Sparkles, Volume2, VolumeX, Presentation,
 } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
 import { useState, useEffect, useRef, lazy, Suspense, type ReactNode, type CSSProperties } from 'react'
@@ -20,7 +20,7 @@ import api, { pantauDataTersimpan } from '../utils/api'
 import useUpdateCheck from '../hooks/useUpdateCheck'
 import { useNotifikasi } from '../hooks/useNotifikasi'
 import { suaraAktif, aturSuara, playNotifSound } from '../utils/sound'
-import { fmtTglSlashJam } from '../utils/fmt'
+import { fmtTglSlashJam, fmtTglSlash, fmtTglJam } from '../utils/fmt'
 import UpdateBanner from './UpdateBanner'
 import ErrorBoundary from './ErrorBoundary'
 import CariPerintah from './CariPerintah'
@@ -28,8 +28,9 @@ import BarStatus, { StatusProvider } from './BarStatus'
 import PenundaanSaya from './PenundaanSaya'
 import KontrolZoom from './KontrolZoom'
 import { useZoom } from '../hooks/useZoom'
+import { usePresentasi, KontrolPresentasi } from './Presentasi'
 import { PanelProvider, useIsiPanel, useResetPanel } from './PanelSamping'
-import { PitaProvider, useGrupHalaman, useResetPita, GrupPita, type Grup } from './PitaPerintah'
+import { PitaProvider, useGrupHalaman, useResetPita, GrupPita, GeserPita, type Grup } from './PitaPerintah'
 
 /** Jawaban /dashboard/search. */
 interface HasilCari {
@@ -384,10 +385,11 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
             RustGIS yang membuka halaman awal. Dashboard ada di tab pita. */}
         <NavLink to="/" title="Beranda — halaman depan"
           style={{ background: '#b84a2c', color: '#fff', height: 24, padding: '0 13px',
-                   borderRadius: 4, fontWeight: 700, fontSize: 12, marginRight: 8,
+                   borderRadius: 4, fontWeight: 700, fontSize: 12, marginRight: 8, flexShrink: 0,
                    display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
           Beranda
         </NavLink>
+        <GeserPita latar="var(--c-surface2)" gaya={{ alignItems: 'flex-end', gap: 2, height: 28 }}>
         {grup.map((g, i) => (
           <button key={t(g.judul)} onClick={() => setTab(i)}
             style={{ height: 24, padding: '0 13px', fontSize: 12.5,
@@ -396,21 +398,22 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                      background: i === tab ? 'var(--c-surface)' : 'transparent',
                      border: `1px solid ${i === tab ? 'var(--c-border)' : 'transparent'}`,
                      borderBottom: `1px solid ${i === tab ? 'var(--c-surface)' : 'transparent'}`,
-                     borderRadius: '5px 5px 0 0', cursor: 'pointer' }}>
+                     borderRadius: '5px 5px 0 0', cursor: 'pointer',
+                     flexShrink: 0, whiteSpace: 'nowrap' }}>
             {t(g.judul)}
           </button>
         ))}
+        </GeserPita>
       </div>
 
       {/* isi pita: grup "Buka layar" lalu grup perintah milik halaman */}
-      <div style={{ display: 'flex', alignItems: 'stretch', minHeight: 80,
-                    padding: '4px 6px 0', background: 'var(--c-surface)',
-                    borderBottom: '1px solid var(--c-border)',
-                    // menu tombol (mis. pilihan pratinjau) muncul ke bawah pita:
-                    // jangan dipotong, tombolnya sudah menyusut agar muat
-                    overflow: 'visible' }}>
+      {/* isi lebih lebar dari layar → digeser dengan panah, tidak menyusut/turun baris.
+          Menu tarik-turun di pita (TombolPratinjau) memakai posisi fixed agar tak terpotong. */}
+      <div data-pita-geser style={{ display: 'flex', background: 'var(--c-surface)',
+                    borderBottom: '1px solid var(--c-border)' }}>
+      <GeserPita gaya={{ alignItems: 'stretch', minHeight: 80, padding: '4px 6px 0' }}>
         <div style={{ display: 'flex', flexDirection: 'column', padding: '0 8px',
-                      minWidth: 0, borderRight: '1px solid var(--c-border)' }}>
+                      flexShrink: 0, borderRight: '1px solid var(--c-border)' }}>
           <div style={{ display: 'flex', gap: 6, flex: 1, minWidth: 0 }}>
             {isi.items.map(it => {
               const aktif = it.end ? location.pathname === it.to
@@ -419,7 +422,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                 <NavLink key={it.to} to={it.to}
                   title={bolehMasuk(it, { user, can }) ? it.label : `${t(it.label)} — belum diberi akses (Pengaturan → Hak Akses)`}
                   style={{
-                    width: 72, minWidth: 60, height: 54, flexShrink: 1,
+                    width: 72, height: 54, flexShrink: 0,
                     display: 'flex', flexDirection: 'column',
                     alignItems: 'center', justifyContent: 'center', gap: 2,
                     borderRadius: 6, fontSize: 11, lineHeight: 1.1, textAlign: 'center',
@@ -438,7 +441,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
                     {it.to === '/persetujuan' && tugas > 0 && (
                       <span title={`${tugas} pengajuan menunggu tindakan Anda`}
                         style={{ position: 'absolute', top: -7, right: -9, minWidth: 17, height: 17, padding: '0 4px',
-                                 borderRadius: 8, background: 'var(--c-danger)', color: '#fff', fontSize: 11,
+                                 borderRadius: 8, background: 'var(--c-danger)', color: 'var(--c-surface)', fontSize: 11,
                                  fontWeight: 700, lineHeight: '17px', textAlign: 'center' }}>
                         {tugas > 9 ? '9+' : tugas}
                       </span>
@@ -460,6 +463,7 @@ function PitaNavigasi({ tugas }: { tugas: number }) {
         {grupHalaman.map((g, i) => (
           <GrupPita key={g.label || i} grup={g} akhir={i === grupHalaman.length - 1} />
         ))}
+      </GeserPita>
       </div>
     </>
   )
@@ -654,7 +658,10 @@ function IsiLayout() {
   const [tinggiKepala, setTinggiKepala] = useState(ATAS_ISI)
   // Zoom isi halaman (sama dengan Portal Industri); Ctrl + roda tetikus di area isi ikut mengubahnya
   const mainRef = useRef<HTMLElement>(null)
-  const { zoom, setZoom } = useZoom(mainRef)
+  const { zoom: zoomKerja, setZoom } = useZoom(mainRef)
+  // mode presentasi: kerangka disembunyikan, zoom sendiri (tidak menimpa zoom kerja)
+  const presentasi = usePresentasi()
+  const zoom = presentasi.aktif ? presentasi.zoom : zoomKerja
   const isiPanel = useIsiPanel()
   const resetPita = useResetPita()
   const resetPanel = useResetPanel()
@@ -718,14 +725,13 @@ function IsiLayout() {
           letterSpacing: '0.04em',
         }}>
           <Clock size={13} />
-          DATA TERSIMPAN - terakhir diperbarui {dataTersimpan.toLocaleString('id-ID', {
-            day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}.
+          DATA TERSIMPAN - terakhir diperbarui {fmtTglJam(dataTersimpan)}.
           Muat ulang halaman setelah jaringan pulih.
         </div>
       )}
 
       {/* ── Kepala layar: bar judul + pita + tab dokumen ── */}
-      <div ref={kepalaRef} style={{
+      <div ref={kepalaRef} hidden={presentasi.aktif} style={{
         position: 'fixed', top: bannerH, left: 0, right: 0, zIndex: 40,
         background: 'var(--c-surface)',
       }}>
@@ -769,6 +775,11 @@ function IsiLayout() {
                borderRadius: 4, padding: '0 4px', fontSize: 11 }}>Ctrl+K</kbd>
         </button>
 
+        {/* Mode presentasi: layar ini tanpa kerangka, layar penuh, alat coret */}
+        <button onClick={presentasi.mulai} title="Presentasi (F5)" aria-label="Mulai presentasi" style={topbarIcon}>
+          <Presentation size={15} />
+        </button>
+
         {/* Asisten AI (hanya baca) */}
         <button onClick={() => setShowAsisten(o => !o)} title="Asisten AI (hanya baca)"
           style={{ ...topbarIcon, color: showAsisten ? 'var(--c-accent)' : topbarIcon.color }}>
@@ -790,7 +801,7 @@ function IsiLayout() {
             <Bell size={16} />
             {jumlahLonceng > 0 && (
               <span className="absolute top-0 right-0 w-4 h-4 rounded-full text-[11px] font-bold flex items-center justify-center"
-                style={{ background: 'var(--c-danger)', color: '#fff', transform: 'translate(30%, -30%)' }}>
+                style={{ background: 'var(--c-danger)', color: 'var(--c-surface)', transform: 'translate(30%, -30%)' }}>
                 {jumlahLonceng > 9 ? '9+' : jumlahLonceng}
               </span>
             )}
@@ -865,7 +876,7 @@ function IsiLayout() {
                     {a.no_po_kontrak}{a.blok ? ` · Blok ${a.blok}` : ''}
                     {a.tgl_berakhir && (
                       <span style={{ color: 'var(--c-text3)' }}>
-                        {' '}s/d {new Date(a.tgl_berakhir).toLocaleDateString('id-ID')}
+                        {' '}s/d {fmtTglSlash(a.tgl_berakhir)}
                       </span>
                     )}
                   </div>
@@ -884,8 +895,8 @@ function IsiLayout() {
             style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 5px',
                      borderRadius: 5, border: 'none', cursor: 'pointer',
                      background: showUserMenu ? 'var(--c-surface)' : 'transparent' }}>
-            <div className="w-6 h-6 rounded flex items-center justify-center text-[11px] font-bold text-white"
-              style={{ background: 'var(--c-accent)' }}>{initial}</div>
+            <div className="w-6 h-6 rounded flex items-center justify-center text-[11px] font-bold"
+              style={{ background: 'var(--c-accent)', color: 'var(--c-surface)' }}>{initial}</div>
             <div className="hidden sm:block text-left">
               <div className="text-[11px] font-semibold leading-none" style={{ color: 'var(--c-text)' }}>
                 {user?.nama?.split(' ')[0] || user?.username}
@@ -916,7 +927,7 @@ function IsiLayout() {
       {vw >= 768 && <PitaNavigasi tugas={notif.tugas} />}
 
       {/* ── Panel penyaring dok kiri ── */}
-      <PanelPenyaring atas={bannerH + tinggiKepala} buka={panelBuka && vw >= 768}
+      <PanelPenyaring atas={bannerH + tinggiKepala} buka={panelBuka && vw >= 768 && !presentasi.aktif}
         onTutup={() => setPanelBuka(false)}
         judul={isiPanel ? 'Penyaring' : 'Layar ini'}
         bawaan={<KeteranganLayar layar={layarAktif} />} />
@@ -942,12 +953,12 @@ function IsiLayout() {
 
       {/* ── Isi halaman ── */}
       <main ref={mainRef} style={{
-        paddingTop: bannerH + tinggiKepala,
-        paddingBottom: 24,
-        marginLeft: (panelBuka && vw >= 768) ? 250 : 0,
+        paddingTop: bannerH + (presentasi.aktif ? 0 : tinggiKepala),
+        paddingBottom: presentasi.aktif ? 0 : 24,
+        marginLeft: (panelBuka && vw >= 768 && !presentasi.aktif) ? 250 : 0,
         minHeight: '100vh', transition: 'margin .15s',
         // dipakai tinggiVh() (utils/tinggi.ts): area gulir mengisi sisa layar pada zoom berapa pun
-        '--kepala': `${bannerH + tinggiKepala}px`,
+        '--kepala': `${bannerH + (presentasi.aktif ? 0 : tinggiKepala)}px`,
         '--zm': zoom / 100,
       } as CSSProperties}>
         <UpdateBanner updateInfo={updateInfo} onDismiss={dismissUpdate} />
@@ -971,7 +982,9 @@ function IsiLayout() {
           <AsistenAI atas={bannerH + 36} onClose={() => setShowAsisten(false)} />
         </Suspense>
       )}
-      <BarStatus kanan={<KontrolZoom zoom={zoom} setZoom={setZoom} />} />
+      {presentasi.aktif
+        ? <KontrolPresentasi atas={bannerH} zoom={presentasi.zoom} setZoom={presentasi.setZoom} keluar={presentasi.keluar} />
+        : <BarStatus kanan={<KontrolZoom zoom={zoom} setZoom={setZoom} />} />}
       {showSearch && <SearchModal onClose={() => setShowSearch(false)} />}
       {showMobile && <MobileDrawer onClose={() => setShowMobile(false)} hasRole={hasRole} can={can} userRole={user?.role} />}
     </div>

@@ -1045,7 +1045,7 @@ async fn export(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<
     }
     let info = if bagian.is_empty() { "Semua data".to_string() } else { bagian.join("  |  ") };
 
-    let sekarang = chrono::Local::now();
+    let sekarang = crate::db::hari_ini_wita();
     let bytes = crate::laporan_xlsx::pengukuran_xlsx(&arr, &info, &sekarang.format("%d-%m-%Y").to_string()).map_err(|e| {
         eprintln!("Galat Excel pengukuran: {e}");
         galat_500()

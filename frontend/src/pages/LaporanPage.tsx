@@ -20,6 +20,7 @@ import { TabHarian } from './laporan/TabHarian'
 import { TabBAStokOpname } from './laporan/TabBAStokOpname'
 import { TabBASKSHHK } from './laporan/TabBASKSHHK'
 import { TabRencanaRealisasi } from './laporan/TabRencanaRealisasi'
+import { TabMonevPuhh } from './laporan/TabMonevPuhh'
 
 const TAB_GROUPS = [
   { id:'wajib', title:'Wajib Pemerintah',
@@ -38,7 +39,8 @@ const TAB_GROUPS = [
       { id:'rekap',         label:'Rekap Penjualan',   icon: Download,    desc:'Rekap per pembeli / SKSHHK' },
       { id:'nominal',       label:'Nominal Penjualan', icon: Wallet,      desc:'Nilai rupiah penjualan' },
       { id:'rekap_bulanan', label:'Rekap Bulanan',     icon: FileBarChart,desc:'Penjualan & stok, 11 sheet' },
-      { id:'rencana',       label:'Rencana vs Realisasi', icon: TrendingUp, desc:'Rencana Operasional per blok/petak dibanding ukur, LHP, jual, stok' },
+      { id:'rencana',       label:'Rencana & Realisasi', icon: TrendingUp, desc:'Rencana Operasional per blok/petak dibanding ukur, LHP, jual, stok' },
+      { id:'monev',         label:'Monev PUHH',        icon: ClipboardCheck, desc:'Monitoring & Evaluasi PUHH: rencana tebang & pengukuran per petak (ITCI.FRM.PUH.01.11.00)' },
       { id:'sasaran_mutu',  label:'Sasaran Mutu',      icon: Target,      desc:'Capaian target mutu' },
       { id:'harian',        label:'Kegiatan Harian',   icon: CalendarDays,desc:'Produksi per hari + catatan lapangan' },
     ]},
@@ -90,6 +92,7 @@ export default function LaporanPage() {
       {tab === 'psdh'         && <TabPSDH  />}
       {tab === 'sasaran_mutu' && <TabSasaranMutu />}
       {tab === 'rencana'      && <TabRencanaRealisasi />}
+      {tab === 'monev'        && <TabMonevPuhh />}
       {tab === 'email'        && <TabKirimEmail />}
       {tab === 'stapel'       && <TabStapelMeter />}
       {tab === 'harian'       && <TabHarian />}

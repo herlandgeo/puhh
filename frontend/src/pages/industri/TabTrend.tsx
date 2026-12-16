@@ -7,48 +7,67 @@ import toast from 'react-hot-toast'
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from 'recharts'
-import { fmtVol as fmtT } from '../../utils/fmt'
-import { useTpk, pTpk, Loading } from './kerangka'
+import { fmtVol as fmtT, fmtVol4 as fmtV, fmtRp, fmtInt } from '../../utils/fmt'
+import { tahunOptions } from '../../utils/tahun'
+import { useTpk, pTpk, Loading, JENIS_META } from './kerangka'
 import type { Rec } from '../../types/data'
 
 // Tiga kegiatan pada satu sumbu bulan supaya alurnya terbaca berurutan:
 // bahan baku masuk -> diolah -> produknya dijual.
 const SERI_TREND = [
-  { key: 'masuk',    nama: 'Kayu Masuk',       warna: '#2D6A9F' },
-  { key: 'produksi', nama: 'Hasil Produksi',   warna: 'var(--t-teal-kuat)' },
-  { key: 'jual',     nama: 'Penjualan Olahan', warna: 'var(--t-oranye-tx2)' },
+  { key: 'masuk',    nama: 'Kayu Masuk',       warna: '#2D6A9F',              fmt: fmtT },
+  { key: 'produksi', nama: 'Hasil Produksi',   warna: 'var(--t-teal-kuat)',   fmt: fmtV },
+  { key: 'jual',     nama: 'Penjualan Olahan', warna: 'var(--t-oranye-tx2)',  fmt: fmtV },
 ]
+const FMT_SERI: Record<string, (n: number) => string> = Object.fromEntries(SERI_TREND.map(s => [s.key, s.fmt]))
 
 export default function TabTrend() {
   const { tpk } = useTpk()
   const [d, setD] = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
   const [seri, setSeri] = useState(() => SERI_TREND.map(s => s.key))
+  const [tahun, setTahun] = useState(String(new Date().getFullYear()))
+  const [jenis, setJenis] = useState('')
 
   useEffect(() => {
-    api.get('/industri/trend', { params: pTpk(tpk) })
+    setLoading(true)
+    api.get('/industri/trend', { params: { ...pTpk(tpk), tahun: tahun || undefined, jenis: jenis || undefined } })
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat trend'))
       .finally(() => setLoading(false))
-  }, [])
+  }, [tahun, jenis]) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti (key di IndustriPortal)
 
-  if (loading) return <Loading />
+  const saring = (
+    <div className="card p-3 flex flex-wrap items-center gap-2">
+      <select className="input w-auto" value={tahun} onChange={e => setTahun(e.target.value)} aria-label="Tahun">
+        <option value="">Semua tahun</option>
+        {tahunOptions().map(y => <option key={y} value={y}>{y}</option>)}
+      </select>
+      <select className="input w-auto" value={jenis} onChange={e => setJenis(e.target.value)} aria-label="Jenis produksi">
+        <option value="">Semua jenis produksi</option>
+        {Object.entries(JENIS_META).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
+      </select>
+      {jenis && <span className="text-xs" style={{ color: 'var(--c-text3)' }}>Kayu masuk tidak dipisah per jenis produksi (tetap seluruh kayu masuk).</span>}
+    </div>
+  )
+  if (loading && !d) return <div className="space-y-4">{saring}<Loading /></div>
   const data = (d || []).map((r: Rec) => ({ ...r, label: r.bulan }))
   const jml = (k: string) => data.reduce((a: number, r: Rec) => a + (Number(r[k]) || 0), 0)
   const nilai = jml('jual_nilai')
   const toggle = (k: string) => setSeri(v => v.includes(k) ? v.filter(x => x !== k) : [...v, k])
 
-  // Rendemen keseluruhan: hasil produksi dibanding bahan baku yang masuk.
-  const rendemen = jml('masuk') ? jml('produksi') / jml('masuk') * 100 : null
+  // Rendemen: hasil produksi dibanding bahan baku yang DIPAKAI produksi (bukan kayu masuk)
+  const rendemen = jml('bahan') ? jml('produksi') / jml('bahan') * 100 : null
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" style={{ opacity: loading ? .6 : 1 }}>
+      {saring}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {SERI_TREND.map(s => (
           <div key={s.key} className="card p-3">
             <div className="text-xs" style={{ color: 'var(--c-text2)' }}>{s.nama}</div>
             <div className="font-mono font-bold text-lg mt-1" style={{ color: s.warna }}>
-              {fmtT(jml(s.key))} m³
+              {s.fmt(jml(s.key))} m³
             </div>
           </div>
         ))}
@@ -58,7 +77,7 @@ export default function TabTrend() {
             {rendemen == null ? '-' : `${fmtT(rendemen)}%`}
           </div>
           <div className="text-xs mt-0.5" style={{ color: 'var(--c-text3)' }}>
-            hasil ÷ bahan baku
+            hasil ÷ bahan baku dipakai ({fmtT(jml('bahan'))} m³)
           </div>
         </div>
       </div>
@@ -92,7 +111,7 @@ export default function TabTrend() {
               <XAxis dataKey="label" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} unit=" m³" width={70} />
               <Tooltip
-                formatter={(v, n) => [`${fmtT(v as number)} m³`, n]}
+                formatter={(v, n, it) => [`${(FMT_SERI[String(it.dataKey)] ?? fmtV)(v as number)} m³`, n]}
                 labelFormatter={l => `Bulan ${l}`} />
               <Legend wrapperStyle={{ fontSize: 11 }} />
               {seri.includes('masuk') && (
@@ -116,7 +135,7 @@ export default function TabTrend() {
           Rincian per Bulan
           {nilai > 0 && (
             <span className="text-xs font-normal" style={{ color: 'var(--c-text2)' }}>
-              {' · '}nilai penjualan Rp {Number(nilai).toLocaleString('id-ID')}
+              {' · '}nilai penjualan {fmtRp(nilai)}
             </span>
           )}
         </div>
@@ -126,14 +145,16 @@ export default function TabTrend() {
               <th>Bulan</th>
               <th className="num">Kayu Masuk (m³)</th>
               <th className="num">SKSHHK</th>
+              <th className="num">Bahan Baku Dipakai (m³)</th>
               <th className="num">Hasil Produksi (m³)</th>
+              <th className="num">Rendemen</th>
               <th className="num">Kali Produksi</th>
               <th className="num">Penjualan Olahan (m³)</th>
               <th className="num">Nilai (Rp)</th>
             </tr></thead>
             <tbody>
               {data.length === 0 ? (
-                <tr><td colSpan={7} className="text-center py-8" style={{ color: 'var(--c-text2)' }}>
+                <tr><td colSpan={9} className="text-center py-8" style={{ color: 'var(--c-text2)' }}>
                   Belum ada data
                 </td></tr>
               ) : data.map((r: Rec) => (
@@ -141,15 +162,17 @@ export default function TabTrend() {
                   <td className="font-mono text-xs font-semibold">{r.bulan}</td>
                   <td className="num font-mono">{r.masuk ? fmtT(r.masuk) : '-'}</td>
                   <td className="num font-mono">{r.skshhk || '-'}</td>
+                  <td className="num font-mono">{r.bahan ? fmtT(r.bahan) : '-'}</td>
                   <td className="num font-mono" style={{ color: 'var(--t-teal-kuat)' }}>
-                    {r.produksi ? fmtT(r.produksi) : '-'}
+                    {r.produksi ? fmtV(r.produksi) : '-'}
                   </td>
+                  <td className="num font-mono">{r.bahan ? `${fmtT(r.produksi / r.bahan * 100)}%` : '-'}</td>
                   <td className="num font-mono">{r.produksi_kali || '-'}</td>
                   <td className="num font-mono" style={{ color: 'var(--t-oranye-tx2)' }}>
-                    {r.jual ? fmtT(r.jual) : '-'}
+                    {r.jual ? fmtV(r.jual) : '-'}
                   </td>
                   <td className="num font-mono">
-                    {r.jual_nilai ? Number(r.jual_nilai).toLocaleString('id-ID') : '-'}
+                    {r.jual_nilai ? fmtInt(r.jual_nilai) : '-'}
                   </td>
                 </tr>
               ))}

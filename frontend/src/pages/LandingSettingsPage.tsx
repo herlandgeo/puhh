@@ -79,7 +79,7 @@ export default function LandingSettingsPage() {
         </h1>
         <p className="text-xs mt-0.5 flex items-center gap-1.5" style={{ color: 'var(--c-text2)' }}>
           <span className="px-1.5 py-0.5 rounded text-[11px] font-bold"
-            style={{ background: '#fef2f2', color: '#991b1b', border: '1px solid #fca5a5' }}>
+            style={{ background: 'var(--t-merah-bg)', color: 'var(--t-merah-tx2)', border: '1px solid var(--t-merah-garis)' }}>
             SUPERADMIN ONLY
           </span>
           Ganti foto background dan musik halaman utama
@@ -184,7 +184,7 @@ export default function LandingSettingsPage() {
 
           {/* Info lagu */}
           <div className="p-3 rounded-xl text-xs space-y-1"
-            style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af' }}>
+            style={{ background: 'var(--t-biru-bg)', border: '1px solid var(--t-biru-garis)', color: 'var(--t-biru-tx)' }}>
             <div className="font-bold">Lagu yang dikonfigurasi:</div>
             <div>🎵 Backstreet Boys - Shape Of My Heart</div>
             <div style={{ color: '#3b82f6', opacity: 0.8 }}>Unggah berkas MP3 dari koleksi lokal Anda</div>

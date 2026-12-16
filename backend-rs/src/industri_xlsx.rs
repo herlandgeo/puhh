@@ -669,18 +669,26 @@ fn logo_lengkap() -> PathBuf {
     crate::lokasi::dir_assets().join("logo_itci_lengkap.png")
 }
 
+/// Gambar yang tampil tepat `lebar_px` × `tinggi_px` pada 96 dpi (rust_xlsxwriter menskalakan
+/// ukuran dengan DPI berkas: dikompensasi). `None` = berkas hilang/tak terbaca (mis. pointer LFS di
+/// CI): logo & tanda tangan hanya hiasan, jadi laporan tetap dibuat tanpa gambar.
+pub(crate) fn gambar(p: &std::path::Path, lebar_px: u32, tinggi_px: u32) -> Option<Image> {
+    if !p.exists() {
+        return None;
+    }
+    let Ok(dasar) = Image::new(p) else {
+        eprintln!("Gambar tidak terbaca, laporan tanpa gambar: {}", p.display());
+        return None;
+    };
+    let (dw, dh) = (dasar.width_dpi(), dasar.height_dpi());
+    Some(dasar.set_width((lebar_px as f64 * dw / 96.0).round() as u32).set_height((tinggi_px as f64 * dh / 96.0).round() as u32))
+}
+
 /// Logo tampil tepat `lebar_px` × `tinggi_px` (96 dpi), digeser `gx`/`gy` piksel dari pojok sel.
 pub(crate) fn pasang_logo(ws: &mut Worksheet, baris: u32, kol: u16, lebar_px: u32, tinggi_px: u32, gx: u32, gy: u32) -> Result<(), XlsxError> {
-    let p = logo_lengkap();
-    if !p.exists() {
-        return Ok(());
+    if let Some(img) = gambar(&logo_lengkap(), lebar_px, tinggi_px) {
+        ws.insert_image_with_offset(baris, kol, &img, gx, gy)?;
     }
-    let dasar = Image::new(&p)?;
-    let (dw, dh) = (dasar.width_dpi(), dasar.height_dpi());
-    let img = dasar
-        .set_width((lebar_px as f64 * dw / 96.0).round() as u32)
-        .set_height((tinggi_px as f64 * dh / 96.0).round() as u32);
-    ws.insert_image_with_offset(baris, kol, &img, gx, gy)?;
     Ok(())
 }
 

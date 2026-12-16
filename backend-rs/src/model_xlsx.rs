@@ -3,7 +3,7 @@
 //! yang hasilnya juga dipratinjau (`Rekap Bulanan`).
 
 use crate::industri_xlsx::{gabung, margin_bawaan, tulis, F, V};
-use rust_xlsxwriter::{FormatAlign, Image, Workbook, XlsxError};
+use rust_xlsxwriter::{FormatAlign, Workbook, XlsxError};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 
@@ -215,9 +215,7 @@ impl Lembar {
             tulis(ws, *r - 1, (*c - 1) as u16, v, &g)?;
         }
         for (r, c, path) in &self.gambar {
-            if let Ok(dasar) = Image::new(path) {
-                let (dw, dh) = (dasar.width_dpi(), dasar.height_dpi());
-                let img = dasar.set_width((150.0 * dw / 96.0).round() as u32).set_height((70.0 * dh / 96.0).round() as u32);
+            if let Some(img) = crate::industri_xlsx::gambar(path, 150, 70) {
                 let _ = ws.insert_image(*r - 1, (*c - 1) as u16, &img);
             }
         }

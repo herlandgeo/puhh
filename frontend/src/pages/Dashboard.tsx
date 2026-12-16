@@ -3,7 +3,7 @@ import RuangKerja from '../components/RuangKerja'
 import { useNavigate } from 'react-router-dom'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Legend, ComposedChart, Line, PieChart, Pie, Cell, LabelList,
+  ResponsiveContainer, Legend, PieChart, Pie, Cell, LabelList,
 } from 'recharts'
 import {
   TreePine, ShoppingCart, Package, Scissors,
@@ -26,11 +26,11 @@ import { KartuMuat } from '../components/LayarMuat'
 const BULAN_NAMES = ['','Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
 const C = {
-  teal:'#0d7a6e', blue:'#1a6fc4', amber:'var(--c-warn)', red:'var(--c-danger)',
-  slate:'#475569', violet:'var(--t-ungu-kuat)',
+  teal:'var(--t-grafik-teal)', blue:'var(--t-grafik-biru)', amber:'var(--c-warn)', red:'var(--c-danger)',
+  slate:'var(--t-grafik-slate)', violet:'var(--t-ungu-kuat)',
 }
 
-const KELOMPOK_COLOR: Record<string, string> = { Meranti:'#0d7a6e', RC:'#1a6fc4', KI:'var(--c-warn)' }
+const KELOMPOK_COLOR: Record<string, string> = { Meranti:'var(--t-grafik-teal)', RC:'var(--t-grafik-biru)', KI:'var(--c-warn)' }
 
 export default function Dashboard() {
   const nav = useNavigate()
@@ -160,7 +160,7 @@ export default function Dashboard() {
   }
 
 
-  const trendMerged = mergeTrend(data.trend_lhp || [], data.trend_jual || [])
+  const trendMerged = mergeTrend(data.trend_stok || [], data.trend_lhp || [], data.trend_jual || [])
 
 
   return (
@@ -183,7 +183,9 @@ export default function Dashboard() {
             ] },
           { label: 'LHP Total', ikon: Package, warna: C.blue, nilai: `${fmtV(k.lhp_total_volume)} m³`,
             sub: `${fmt(k.lhp_total_batang)} batang · ${k.jumlah_lhp} LHP`,
-            rincian: [{
+            // per blok; server lama (tanpa `lhp_blok`) tetap memunculkan kartu dengan rincian per status
+            rincian: [rincianBV(data.lhp_blok, 'blok', 'Blok',
+              { judul: `${fmt(k.jumlah_lhp)} dokumen LHP dari ${fmt(k.jumlah_blok)} blok` }) ?? {
               kolom: ['Status batang', 'Batang'],
               baris: ([['Aktif', k.lhp_aktif_batang], ['Terjual', k.lhp_terjual_batang], ['Dibucking', k.lhp_dibucking_batang]] as [string, number][])
                 .filter(([, n]) => Number(n) > 0).map(([l, n]) => [l, fmt(n)]),
@@ -224,22 +226,34 @@ export default function Dashboard() {
 
       {/* Trend chart */}
       <div className="card p-4">
-        <div className="text-sm font-semibold uppercase tracking-wider mb-3" style={{ color:'var(--c-text2)' }}>
-          Trend 12 Bulan - LHP vs Penjualan (m³)
+        <div className="text-sm font-semibold uppercase tracking-wider mb-1" style={{ color:'var(--c-text2)' }}>
+          Trend 12 Bulan - Stok Kayu & Penjualan (m³)
+        </div>
+        <div className="text-xs mb-3" style={{ color:'var(--c-text3)' }}>
+          Stok akhir bulan termasuk potongan bucking; lapisan biru di atas = LHP bulan itu.
         </div>
         {trendMerged.length === 0 ? (
           <div className="text-center py-8 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data</div>
         ) : (
-          <ResponsiveContainer width="100%" height={280}>
-            <ComposedChart data={trendMerged}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--c-border)"/>
-              <XAxis dataKey="bulan" tick={TIK}/>
-              <YAxis tick={TIK}/>
-              <Tooltip formatter={(v)=>fmtV(v)+' m³'}/>
+          <ResponsiveContainer width="100%" height={300}>
+            <BarChart data={trendMerged} barGap={8} barCategoryGap="18%" margin={{ top:18, right:8, left:0, bottom:0 }}>
+              <CartesianGrid stroke="var(--c-border)" strokeDasharray="2 4" vertical={false}/>
+              <XAxis dataKey="bulan" tick={TIK} tickLine={false} axisLine={{ stroke:'var(--c-border2)' }}
+                tickFormatter={(v)=>fmtBulan(v)}/>
+              <YAxis tick={TIK} width={56} tickLine={false} axisLine={false} tickCount={5} tickFormatter={(v)=>fmt(v)}/>
+              <Tooltip cursor={{ fill:'var(--c-blue3)' }} content={<TooltipStok/>}/>
               <Legend wrapperStyle={{ fontSize:12 }}/>
-              <Bar dataKey="lhp_vol"  name="LHP"       fill={C.teal}/>
-              <Line type="monotone" dataKey="jual_vol" name="Penjualan" stroke={C.amber} strokeWidth={2.5} dot={{ r:3 }}/>
-            </ComposedChart>
+              <Bar dataKey="stok_lama" name="Stok kayu" stackId="stok" fill={C.teal} maxBarSize={30} isAnimationActive={false}/>
+              <Bar dataKey="stok_lhp" name="LHP" stackId="stok" fill={C.blue} maxBarSize={30} isAnimationActive={false}>
+                {/* label di puncak tumpukan = total stok akhir bulan */}
+                <LabelList dataKey="stok_total" position="top" fontSize={9} fill="var(--c-text2)"
+                  formatter={(v: unknown) => fmtNum(Number(v), 2)}/>
+              </Bar>
+              <Bar dataKey="jual_vol" name="Penjualan" fill={C.amber} maxBarSize={30} isAnimationActive={false}>
+                <LabelList dataKey="jual_vol" position="top" fontSize={9} fill="var(--c-text2)"
+                  formatter={(v: unknown) => fmtNum(Number(v), 2)}/>
+              </Bar>
+            </BarChart>
           </ResponsiveContainer>
         )}
       </div>
@@ -374,58 +388,53 @@ function StatusBar({ label, val, tot, color }: { label: string; val: number; tot
   )
 }
 
+/** LHC vs LHP per blok: pohon LHC yang batangnya sudah masuk LHP (barcode LHP tanpa akhiran .NN = barcode LHC). */
 function LhcVsLhpCard({ data }: { data: Rec }) {
   const t = data?.total || {}
-  const rows = data?.kelompok || []
-  const lhcV = Number(t.lhc_volume || 0)
-  const selisih = Number(t.selisih_volume || 0)
-  const pctSusut = lhcV > 0 ? (selisih / lhcV) * 100 : 0
+  const rows: Rec[] = data?.blok || []
+  const persen = (lhc: unknown, sel: unknown) => Number(lhc) > 0 ? (Number(sel) / Number(lhc)) * 100 : 0
+  const warna = (v: unknown) => Number(v) > 0 ? C.red : C.teal
   return (
     <div className="card p-4">
-      <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
-        <div className="text-sm font-semibold uppercase tracking-wider" style={{ color:'var(--c-text2)' }}>
-          <Layers size={14} className="inline mr-1"/> LHC vs LHP <span className="font-normal normal-case" style={{ color:'var(--c-text3)' }}>(LHC yang sudah masuk Pengukuran - match ID Barcode strip .NN)</span>
-        </div>
-        <div className="text-xs" style={{ color:'var(--c-text3)' }}>
-          Persentase: <span className="font-bold font-mono" style={{ color: selisih > 0 ? C.red : C.teal }}>
-            {fmtNum(pctSusut, 2)}%
-          </span>
-        </div>
+      <div className="text-sm font-semibold mb-1" style={{ color:'var(--c-text)' }}>
+        <Layers size={14} className="inline mr-1"/> LHC & LHP per Blok
       </div>
-      <KpiStrip className="mb-3" items={[
-        { label: 'Pohon (LHC)', nilai: fmt(t.lhc_pohon), warna: C.blue },
-        { label: 'Batang (LHP)', nilai: fmt(t.lhp_batang), warna: C.teal },
-        { label: 'Volume LHC', nilai: fmtV(t.lhc_volume) + ' m³', warna: C.blue },
-        { label: 'Volume LHP', nilai: fmtV(t.lhp_volume) + ' m³', warna: C.teal },
-        { label: 'Selisih', nilai: fmtV(selisih) + ' m³', warna: selisih > 0 ? C.red : C.teal },
-      ]} />
+      <div className="text-xs mb-3" style={{ color:'var(--c-text3)' }}>
+        Pohon LHC yang batangnya sudah masuk LHP. Selisih = volume LHC − volume LHP.
+      </div>
       {rows.length === 0 ? (
-        <div className="text-center py-4 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada LHC yang di-LHP-kan</div>
+        <div className="text-center py-4 text-sm" style={{ color:'var(--c-text2)' }}>Belum ada data</div>
       ) : (
         <table className="tbl text-xs">
           <thead><tr>
-            <th>Kelompok</th>
-            <th className="num">Pohon LHC</th><th className="num">Batang LHP</th>
-            <th className="num">Vol LHC (m³)</th><th className="num">Vol LHP (m³)</th>
-            <th className="num">Selisih (m³)</th><th className="num">Persentase</th>
+            <th>Blok</th>
+            <th className="num">Pohon LHC</th><th className="num">Volume LHC (m³)</th>
+            <th className="num">Batang LHP</th><th className="num">Volume LHP (m³)</th>
+            <th className="num">Selisih (m³)</th><th className="num">Selisih (%)</th>
           </tr></thead>
           <tbody>
-            {rows.map((r: Rec,i: number)=>{
-              const sL = Number(r.lhc_volume||0)
-              const sS = Number(r.selisih_volume||0)
-              const pct = sL > 0 ? (sS/sL)*100 : 0
-              return (
-                <tr key={i}>
-                  <td><span className="badge" style={{ background:`color-mix(in srgb, ${(KELOMPOK_COLOR[r.kelompok_jenis]||C.slate)} 13%, transparent)`, color:KELOMPOK_COLOR[r.kelompok_jenis]||C.slate }}>{r.kelompok_jenis||'-'}</span></td>
-                  <td className="num font-mono">{fmt(r.lhc_pohon)}</td>
-                  <td className="num font-mono">{fmt(r.lhp_batang)}</td>
-                  <td className="num font-mono">{fmtV(r.lhc_volume)}</td>
-                  <td className="num font-mono">{fmtV(r.lhp_volume)}</td>
-                  <td className="num font-mono font-bold" style={{ color: sS > 0 ? C.red : C.teal }}>{fmtV(sS)}</td>
-                  <td className="num font-mono" style={{ color: sS > 0 ? C.red : C.teal }}>{fmtNum(pct, 2)}%</td>
-                </tr>
-              )
-            })}
+            {rows.map(r => (
+              <tr key={r.blok}>
+                <td className="whitespace-nowrap">{r.blok}</td>
+                <td className="num font-mono">{fmt(r.lhc_pohon)}</td>
+                <td className="num font-mono">{fmtV(r.lhc_volume)}</td>
+                <td className="num font-mono">{fmt(r.lhp_batang)}</td>
+                <td className="num font-mono">{fmtV(r.lhp_volume)}</td>
+                <td className="num font-mono" style={{ color: warna(r.selisih_volume) }}>{fmtV(r.selisih_volume)}</td>
+                <td className="num font-mono" style={{ color: warna(r.selisih_volume) }}>{fmtNum(persen(r.lhc_volume, r.selisih_volume), 2)}%</td>
+              </tr>
+            ))}
+            {rows.length > 1 && (
+              <tr className="font-bold" style={{ background:'var(--c-surface2)' }}>
+                <td>Jumlah</td>
+                <td className="num font-mono">{fmt(t.lhc_pohon)}</td>
+                <td className="num font-mono">{fmtV(t.lhc_volume)}</td>
+                <td className="num font-mono">{fmt(t.lhp_batang)}</td>
+                <td className="num font-mono">{fmtV(t.lhp_volume)}</td>
+                <td className="num font-mono" style={{ color: warna(t.selisih_volume) }}>{fmtV(t.selisih_volume)}</td>
+                <td className="num font-mono" style={{ color: warna(t.selisih_volume) }}>{fmtNum(persen(t.lhc_volume, t.selisih_volume), 2)}%</td>
+              </tr>
+            )}
           </tbody>
         </table>
       )}
@@ -433,15 +442,37 @@ function LhcVsLhpCard({ data }: { data: Rec }) {
   )
 }
 
-function mergeTrend(lhp: Rec[], jual: Rec[]) {
-  const m = new Map()
-  for (const r of lhp)  m.set(r.bulan, { bulan:r.bulan, lhp_vol: Number(r.volume||0), jual_vol: 0 })
-  for (const r of jual) {
-    const x = m.get(r.bulan) || { bulan:r.bulan, lhp_vol: 0 }
-    x.jual_vol = Number(r.volume||0)
-    m.set(r.bulan, x)
-  }
-  return Array.from(m.values()).sort((a,b)=>a.bulan.localeCompare(b.bulan))
+interface BarisTrend { bulan: string; stok_lama: number; stok_lhp: number; stok_total: number; lhp_vol: number; jual_vol: number }
+
+// Sumbu bulan = 12 bulan dari `trend_stok` (selalu lengkap); LHP & penjualan diisi 0 bila kosong.
+function mergeTrend(stok: Rec[], lhp: Rec[], jual: Rec[]): BarisTrend[] {
+  const vol = (rows: Rec[]) => new Map(rows.map(r => [r.bulan, Number(r.volume || 0)]))
+  const l = vol(lhp), j = vol(jual)
+  return stok.map(r => {
+    const stok_lama = Number(r.stok_lama || 0), stok_lhp = Number(r.stok_lhp || 0)
+    return { bulan: r.bulan, stok_lama, stok_lhp, stok_total: stok_lama + stok_lhp,
+             lhp_vol: l.get(r.bulan) || 0, jual_vol: j.get(r.bulan) || 0 }
+  })
+}
+
+function TooltipStok({ active, payload }: { active?: boolean; payload?: { payload: BarisTrend }[] }) {
+  if (!active || !payload?.length) return null
+  const r = payload[0].payload
+  const baris: [string, number, string?][] = [
+    ['Stok akhir bulan', r.stok_total],
+    ['LHP masuk', r.lhp_vol, C.blue],
+    ['Penjualan', r.jual_vol, C.amber],
+  ]
+  return (
+    <div style={{ background:'var(--c-surface3)', border:'1px solid var(--c-border2)', borderRadius:6, padding:'6px 10px', fontSize:11 }}>
+      <div style={{ color:'var(--c-text)', fontWeight:600, marginBottom:2 }}>{fmtBulan(r.bulan)}</div>
+      <table><tbody>{baris.map(([lbl, v, w]) => (
+        <tr key={lbl}>
+          <td style={{ color: w || 'var(--c-text2)', whiteSpace:'pre', paddingRight:12 }}>{lbl}</td>
+          <td className="num" style={{ color:'var(--c-text)', fontVariantNumeric:'tabular-nums' }}>{fmtV(v)} m³</td>
+        </tr>))}</tbody></table>
+    </div>
+  )
 }
 
 // Baris = satu minggu (bila bulan dipilih) atau satu bulan (`bulanan` dari backend, dihitung dari

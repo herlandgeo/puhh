@@ -315,7 +315,7 @@ select.input option { background: var(--c-surface); color: var(--c-text); }
 }
 .badge:hover { transform: translateY(-1px); }
 .badge-green  { background: var(--c-success-bg); color: var(--c-success); border: 1px solid #86efac; }
-.badge-amber  { background: var(--c-warn-bg);    color: var(--c-warn);    border: 1px solid #fcd34d; }
+.badge-amber  { background: var(--c-warn-bg);    color: var(--t-oranye-tx);    border: 1px solid #fcd34d; }
 .badge-red    { background: var(--c-danger-bg);  color: var(--c-danger);  border: 1px solid #fca5a5; }
 .badge-blue   { background: var(--c-blue3);      color: var(--c-blue);    border: 1px solid #93c5fd; }
 .badge-teal   { background: var(--c-accent3);    color: var(--c-accent);  border: 1px solid #5eead4; }
@@ -589,7 +589,7 @@ html, body { overflow-x: hidden; }
   --c-text3:     #8a8f96;
   --c-border-isian: #70747c;
   --c-accent:    #60a5fa;
-  --c-accent2:   #3b82f6;
+  --c-accent2:   #5b9cf6; /* ≥ 4,5:1 sebagai teks di permukaan gelap (audit F36) */
   --c-accent3:   rgba(59,130,246,.18);
   --c-nav-bg:       #212326;
   --c-nav-bg-solid: #212326;
@@ -747,6 +747,8 @@ h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }
 .card.p-4:has(> .flex .label), .card.p-3:has(> .flex .label), .card.p-4:has(> form .label) {
   padding: 8px 10px; background: var(--c-surface2); }
 .card .label { font-size: 11px; font-weight: 600; color: var(--c-text2); margin-bottom: 2px; }
+/* Label isian huruf biasa, bukan kapital berjarak (audit F24) */
+.label { text-transform: none; letter-spacing: 0; font-weight: 600; }
 
 /* Kartu angka ringkas (KPI) jadi sel padat berbingkai */
 .card.p-3.text-center, .card.p-3.flex { padding: 6px 10px; }
@@ -893,7 +895,7 @@ h1.font-display { font-size: 1.25rem; letter-spacing: .04em; }
 
 /* Panel penyaring: label & isian seragam */
 .pf-lencana { margin-left: 4px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; font-size: 11px;
-              font-weight: 700; line-height: 15px; text-align: center; background: var(--c-accent2); color: #fff; }
+              font-weight: 700; line-height: 15px; text-align: center; background: var(--c-accent2); color: var(--c-surface); }
 aside .input, .st-panel .input { font-size: 12px; padding: 3px 7px; }
 aside label { font-size: 11px; color: var(--c-text2); }
 
@@ -959,6 +961,8 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .wd-tombol svg { color: var(--wd-biru); }
 [data-theme='dark'] .wd-tombol svg { color: var(--c-accent2); }
 .wd-kerja { flex: 1; overflow: auto; padding: 18px 20px 40px; }
+/* mode presentasi: kerangka portal disembunyikan (kelas wd-* memberi display sendiri) */
+.wd-judul[hidden], .wd-tab[hidden], .wd-pita[hidden], .wd-status[hidden] { display: none; }
 .wd-kertas { background: var(--wd-kertas); max-width: 1500px; min-height: 70vh; margin: 0 auto; padding: 22px 26px 30px;
              box-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 2px 8px rgba(0,0,0,.18); transform-origin: top center; }
 .wd-zoom { display: inline-flex; align-items: center; gap: 6px; }
@@ -1092,6 +1096,7 @@ aside label { font-size: 11px; color: var(--c-text2); }
   --t-teal-bg:  #e0f2f1;  --t-merah-bg0: #fff5f5;
   /* warna kuat (angka/ikon/garis status) yang belum punya padanan --c-* */
   --t-ungu-kuat: #7c3aed; --t-cyan-kuat: #0891b2; --t-teal-kuat: #0d9488;
+  --t-grafik-teal: #0d7a6e; --t-grafik-biru: #1a6fc4; --t-grafik-slate: #475569;
 }
 :root[data-theme="dark"] {
   --t-hijau-bg: rgba(34,197,94,.12);  --t-hijau-bg2: rgba(34,197,94,.2);   --t-hijau-tx: #86efac;  --t-hijau-tx2: #4ade80;  --t-hijau-garis: rgba(34,197,94,.45);
@@ -1114,6 +1119,7 @@ aside label { font-size: 11px; color: var(--c-text2); }
   --t-netral-bg:rgba(156,163,175,.16); --t-netral-tx: #d1d5db; --t-netral-garis: rgba(156,163,175,.4);
   --t-teal-bg:  rgba(20,184,166,.14);  --t-merah-bg0: rgba(239,68,68,.08);
   --t-ungu-kuat: #a78bfa; --t-cyan-kuat: #22d3ee; --t-teal-kuat: #2dd4bf;
+  --t-grafik-teal: #2dd4bf; --t-grafik-biru: #60a5fa; --t-grafik-slate: #94a3b8;
 }
 
 /* ── Isian berikon (ikon absolute di kiri + pl-*) ──
@@ -1219,7 +1225,7 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .hp-tren button { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px;
   border: 0; border-radius: 8px; padding: 2px 0; background: transparent; color: inherit; }
 .hp-tren button[aria-pressed="true"] { background: var(--c-surface2); outline: 1px solid var(--c-blue); }
-.hp-tren-n { font-size: 9.5px; color: var(--t-abu-tx2); min-height: 12px; white-space: nowrap; }
+.hp-tren-n { font-size: 11px; color: var(--t-abu-tx2); min-height: 12px; white-space: nowrap; }
 .hp-tren-b { width: 70%; border-radius: 4px; background: var(--t-abu-garis2); }
 .hp-tren-b[data-isi] { background: linear-gradient(180deg, #2d6a9f, #16294a); }
 .hp-tren-h { font-size: 11px; color: var(--t-abu-tx2); }
@@ -1320,3 +1326,49 @@ aside label { font-size: 11px; color: var(--c-text2); }
 .kpi-label-aksi { all: unset; padding: 4px 0; margin: -4px 0; display: flex; align-items: center; gap: 4px; cursor: pointer; border-radius: 3px; }
 .kpi-label-aksi:hover { text-decoration: underline; }
 .kpi-label-aksi:focus-visible { outline: 2px solid var(--c-accent2); outline-offset: 2px; }
+
+/* ── HALAMAN DEPAN: navigasi kapsul melayang ──────────────────────────────
+   Kaca buram selalu berbingkai (profil UX: tanpa blur tanpa garis). Hero kini setinggi layar penuh. */
+.st-layar { min-height: 100vh; }
+@supports (height: 100svh) { .st-layar { min-height: 100svh; } }
+.st-layar-isi { padding-top: 96px; }
+.st-pill { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 40;
+  width: min(760px, calc(100% - 24px)); height: 52px; padding: 0 8px 0 14px;
+  display: flex; align-items: center; gap: 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--c-surface) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-border) 80%, transparent);
+  box-shadow: 0 6px 24px rgba(15,33,56,.18);
+  backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px);
+  transition: top .2s ease, height .2s ease, width .2s ease, box-shadow .2s ease; }
+.st-pill[data-ringkas] { top: 8px; height: 42px; width: min(520px, calc(100% - 24px)); box-shadow: 0 4px 16px rgba(15,33,56,.22); }
+.st-pill-merek { display: flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; color: var(--c-text); text-decoration: none; }
+.st-pill-merek img { width: 24px; height: 24px; object-fit: contain; flex-shrink: 0; }
+.st-pill-merek b { font-size: 13.5px; letter-spacing: .04em; }
+.st-pill-sub { font-size: 12px; color: var(--c-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-pill[data-ringkas] .st-pill-sub { display: none; }
+.st-pill-tautan { height: 34px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--c-text); cursor: pointer; }
+.st-pill-tautan:hover { background: var(--c-surface2); }
+.st-pill-aksi { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; color: #fff; background: var(--c-accent); text-decoration: none; white-space: nowrap; }
+.st-pill-aksi:hover { background: #16304f; }
+:root[data-theme="dark"] .st-pill-aksi { color: #1c1d20; }
+.st-pill[data-ringkas] .st-pill-tautan, .st-pill[data-ringkas] .st-pill-aksi { height: 30px; }
+.st-pill a:focus-visible, .st-pill button:focus-visible { outline: 2px solid var(--c-blue); outline-offset: 2px; }
+@media (max-width: 640px) { .st-pill-sub { display: none; } .st-pill-tautan { padding: 0 10px; } }
+/* tanpa blur (peramban lama): latar padat supaya teks tetap terbaca di atas foto */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .st-pill { background: var(--c-surface); } }
+@media (prefers-reduced-motion: reduce) { .st-pill { transition: none; } }
+
+/* Kelas Tailwind -300/-400 dulu dipilih untuk tema gelap; di tema terang teksnya
+   nyaris tak terbaca (kontras < 2:1) → pakai nada tua yang sama. */
+:root:not([data-theme="dark"]) .text-amber-400,
+:root:not([data-theme="dark"]) .text-amber-300 { color: var(--t-oranye-tx2); }
+:root:not([data-theme="dark"]) .text-green-400,
+:root:not([data-theme="dark"]) .text-green-300 { color: var(--t-hijau-tx2); }
+:root:not([data-theme="dark"]) .text-teal-400  { color: var(--c-accent); }
+
+/* Font DIN dilayani Rust dari backend/fonts (berlisensi, tak di git); tak ada (HF) → font cadangan. */
+@font-face { font-family: 'DIN Light'; font-weight: 400; font-display: swap; src: local('FF DIN Light'), local('DIN Light'), url('/api/font/FF_DIN_Light.otf') format('opentype'); }
+@font-face { font-family: 'DIN Light'; font-weight: 700; font-display: swap; src: url('/api/font/FF_DIN_Bold.otf') format('opentype'); }
+/* Tabel yang meniru laporan Excel (mis. Monev PUHH): font laporan seragam DIN Light, menimpa font kepala & angka .tbl */
+.tbl.font-laporan, .tbl.font-laporan th, .tbl.font-laporan td { font-family: 'DIN Light', 'FF DIN', 'DIN', sans-serif; }

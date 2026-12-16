@@ -21,7 +21,7 @@ import TombolPratinjau from '../components/TombolPratinjau'
 import HistoryModal from '../components/HistoryModal'
 
 // ── Format helpers ────────────────────────────────────────
-import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD } from '../utils/fmt'
+import { fmtNum as fmt, fmtVol as fmtV, fmtDiam as fmtD, tglLokal, fmtBulanPanjang } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { DaftarDatar, Pengukuran, StapelMeter } from '../types/entities'
@@ -127,7 +127,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: (...args: any[]) => any;
           <div className="rounded-xl p-3 space-y-2"
             style={{ background:'var(--t-oranye-bg)', border:'1px solid var(--t-kuning-garis2)' }}>
             <div className="text-xs font-bold" style={{ color:'var(--t-oranye-tx)' }}>⚡ Auto-generate saat upload:</div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs" style={{ color:'#78350f' }}>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs" style={{ color:'var(--t-oranye-tx)' }}>
               <div>• <b>Kelompok Jenis</b> - dari nama jenis kayu</div>
               <div>• <b>KBK</b> - diameter 10-19 cm</div>
               <div>• <b>Volume</b> - dihitung otomatis jika kosong</div>
@@ -412,7 +412,7 @@ function rekapBulanOptions() {
   for (let i = 0; i < 24; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
     const val = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`
-    const lbl = d.toLocaleString('id-ID', { month: 'long', year: 'numeric' })
+    const lbl = fmtBulanPanjang(d)
     opts.push({ val, lbl })
   }
   return opts
@@ -855,7 +855,7 @@ function bukuUkurBulanOptions() {
   for (let i = 0; i < 24; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
     const val = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`
-    const lbl = d.toLocaleString('id-ID', { month: 'long', year: 'numeric' })
+    const lbl = fmtBulanPanjang(d)
     opts.push({ val, lbl })
   }
   return opts
@@ -1364,7 +1364,7 @@ function StapelMeterPanel({ canEdit }: { canEdit?: boolean }) {
   const [uploading, setUploading] = useState(false)
 
   const emptyForm = {
-    tanggal: new Date().toISOString().slice(0, 10),
+    tanggal: tglLokal(),
     jenis: '', panjang: '', lebar: '', tinggi: '',
     konversi: KONVERSI_DEFAULT, keterangan: ''
   }

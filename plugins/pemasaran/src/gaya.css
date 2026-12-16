@@ -142,3 +142,7 @@ h3 { margin: 6px 0 2px; font-size: 13px; color: var(--navy); }
 /* perataan kolom: header angka ikut rata kanan (aturan header rata kiri di atas menimpanya) */
 .tabel th.num, .tabel td.num { text-align: right; }
 .tabel td.porsi { text-align: right; white-space: nowrap; }
+
+.pilih-blok { display: flex; flex-wrap: wrap; gap: 4px 14px; border: 1px solid var(--garis, #d9e0e8); border-radius: 5px; padding: 6px 10px; margin: 0; }
+.pilih-blok legend { font-size: 11.5px; color: var(--redup); padding: 0 4px; }
+.pilih-blok label { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; cursor: pointer; }

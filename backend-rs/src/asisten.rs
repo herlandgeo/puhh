@@ -889,7 +889,7 @@ fn sistem_lengkap(plugins: &[Plugin], nama_user: &str) -> String {
     }
     t.push_str(&format!(
         "\n\nTanggal hari ini: {}. Pengguna: {}.",
-        crate::db::hari_ini_wib().format("%Y-%m-%d"),
+        crate::db::hari_ini_wita().format("%Y-%m-%d"),
         if nama_user.is_empty() { "-" } else { nama_user }
     ));
     t

@@ -37,6 +37,8 @@ pub fn norm(s: Option<&str>) -> String {
 #[derive(Clone)]
 struct Item {
     rencana: f64,
+    /// nilai kuota kontrak (Rp): tiap tahap kuota × harganya, sama dengan cara nominal dihitung
+    rencana_nominal: f64,
     volume: f64,
     harga: f64,
     nominal: f64,
@@ -49,12 +51,15 @@ struct Po {
     matched: bool,
     items: [Item; 3],
     tot_ren: f64,
+    tot_ren_rp: f64,
     tot_vol: f64,
     tot_nom: f64,
+    tgl_mulai: Value,
+    tgl_berakhir: Value,
 }
 
 fn item_kosong() -> Item {
-    Item { rencana: 0.0, volume: 0.0, harga: 0.0, nominal: 0.0, beragam: false }
+    Item { rencana: 0.0, rencana_nominal: 0.0, volume: 0.0, harga: 0.0, nominal: 0.0, beragam: false }
 }
 
 struct Cust {
@@ -64,6 +69,7 @@ struct Cust {
     urut: Vec<(String, usize)>, // (no_po, indeks pos) — urutan penyisipan kamus
     by_norm: HashMap<String, usize>,
     tot_ren: f64,
+    tot_ren_rp: f64,
     tot_vol: f64,
     tot_nom: f64,
 }
@@ -91,24 +97,61 @@ pub fn periode(a: &HashMap<String, String>) -> Result<(Option<i64>, Option<i64>)
     Ok((ambil("tahun")?, ambil("bulan")?))
 }
 
+type KunciBlok = (String, String, Option<String>);
+
+/// Nilai kuota kontrak satu PO × kelompok (Rp): bagian di luar rincian blok × harga PO, tiap perpanjangan
+/// tanpa blok × harganya, tiap blok × harga bloknya, dan perpanjangan blok × harganya (kosong = harga
+/// tahap awal) — tahap yang sama dengan `susun_tahap` saat nominal penjualan dihitung.
+fn nilai_kuota(
+    k: usize,
+    harga_po: f64,
+    kp: &(String, String),
+    volume_awal: &HashMap<(String, String), [f64; 3]>,
+    pp_po: &HashMap<(String, String), Vec<Ext>>,
+    awal_blok: &HashMap<KunciBlok, ([f64; 3], [f64; 3])>,
+    ext_blok: &HashMap<KunciBlok, Vec<Ext>>,
+) -> f64 {
+    let atau = |h: f64, cadangan: f64| if h != 0.0 { h } else { cadangan };
+    let ext_rp = |e: &[Ext], h_awal: f64| e.iter().map(|e| e.vol[k] * atau(e.harga[k], h_awal)).sum::<f64>();
+    let milik = |kb: &KunciBlok| kb.0 == kp.0 && kb.1 == kp.1;
+    let mut rp = volume_awal.get(kp).map_or(0.0, |v| v[k]) * harga_po + pp_po.get(kp).map_or(0.0, |e| ext_rp(e, harga_po));
+    for (kb, (v, h)) in awal_blok.iter().filter(|(kb, _)| milik(kb)) {
+        let h_awal = atau(h[k], harga_po);
+        rp += v[k] * h_awal + ext_blok.get(kb).map_or(0.0, |e| ext_rp(e, h_awal));
+    }
+    rp + ext_blok.iter().filter(|(kb, _)| milik(kb) && !awal_blok.contains_key(*kb)).map(|(_, e)| ext_rp(e, harga_po)).sum::<f64>()
+}
+
 pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Result<Value, ApiError> {
     let kosong = Param::default();
     let po_rows = baris(
         s,
         &kosong,
-        "SELECT c.id AS id_customer, c.nama_customer AS cust, po.no_po_kontrak, COALESCE(po.status,'-') AS status,
+        &format!("SELECT c.id AS id_customer, c.nama_customer AS cust, po.no_po_kontrak, COALESCE(po.status,'-') AS status,
+                po.tgl_mulai::text AS tgl_mulai, po.tgl_berakhir::text AS tgl_berakhir,
                 COALESCE(po.harga_meranti_rp,0)::float AS hm, COALESCE(po.harga_rc_rp,0)::float AS hr,
                 COALESCE(po.harga_ki_rp,0)::float AS hk,
+                -- tahap awal di luar rincian blok, ± mutasi sisa kontrak tahap awal
+                -- shortcut: dibatasi ≥ 0, jadi mutasi keluar dari PO yang seluruh kuota awalnya dirinci ke blok
+                -- tidak mengurangi rencana nominal; pindahkan ke tahap blok bila kasus itu muncul
                 GREATEST(COALESCE(po.volume_meranti_m3,0) - COALESCE((SELECT SUM(pb.volume_meranti_m3)
-                    FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0), 0)::float AS am,
+                    FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0) + {am}, 0)::float AS am,
                 GREATEST(COALESCE(po.volume_rc_m3,0) - COALESCE((SELECT SUM(pb.volume_rc_m3)
-                    FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0), 0)::float AS ar,
-                (COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM(pp.volume_meranti_m3)
-                    FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0))::float AS rm,
-                (COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM(pp.volume_rc_m3)
-                    FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0))::float AS rr
+                    FROM m_customer_po_blok pb WHERE pb.id_po = po.id),0) + {ar}, 0)::float AS ar,
+                -- rencana = kuota PO yang sama dengan layar Pembeli (blok khusus perpanjangan ikut)
+                (COALESCE(po.volume_meranti_m3,0) + COALESCE((SELECT SUM({tm})
+                    FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) + {mm})::float AS rm,
+                (COALESCE(po.volume_rc_m3,0) + COALESCE((SELECT SUM({tr})
+                    FROM m_customer_perpanjangan pp WHERE pp.id_po = po.id),0) + {mr})::float AS rr
          FROM m_customer_po po JOIN m_customer c ON c.id = po.id_customer
          ORDER BY c.nama_customer, po.no_po_kontrak",
+            tm = crate::customer::pp_tambah("meranti"),
+            tr = crate::customer::pp_tambah("rc"),
+            mm = crate::customer::mutasi_bersih("Meranti"),
+            mr = crate::customer::mutasi_bersih("RC"),
+            am = crate::customer::mutasi_tahap("Meranti", "po.id", "NULL::int"),
+            ar = crate::customer::mutasi_tahap("RC", "po.id", "NULL::int"),
+        ),
     )
     .await?;
 
@@ -159,7 +202,7 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
     )
     .await?;
 
-    type Kunci = (String, String, Option<String>);
+    type Kunci = KunciBlok;
     let kunci_blok = |r: &Baris| -> Kunci {
         (
             teks(r, "cust").unwrap_or_default().trim().to_lowercase(),
@@ -212,16 +255,20 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
     for b in baris(
         s,
         &kosong,
-        "SELECT c.nama_customer AS cust, po.no_po_kontrak,
+        &format!("SELECT c.nama_customer AS cust, po.no_po_kontrak,
+                -- ± mutasi sisa kontrak ke/dari perpanjangan ini (tahap & harganya ikut)
                 GREATEST(COALESCE(pp.volume_meranti_m3,0) - COALESCE((SELECT SUM(eb.volume_meranti_m3)
-                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0), 0) AS volume_meranti_m3,
+                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0) + {mm}, 0) AS volume_meranti_m3,
                 GREATEST(COALESCE(pp.volume_rc_m3,0) - COALESCE((SELECT SUM(eb.volume_rc_m3)
-                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0), 0) AS volume_rc_m3,
+                    FROM m_customer_perpanjangan_blok eb WHERE eb.id_perpanjangan = pp.id),0) + {mr}, 0) AS volume_rc_m3,
                 -- to_jsonb: DB yang belum dimigrasi (tanpa kolom harga) tetap jalan, harganya kosong
                 (to_jsonb(pp)->>'harga_meranti_rp')::numeric AS harga_meranti_rp,
                 (to_jsonb(pp)->>'harga_rc_rp')::numeric AS harga_rc_rp
          FROM m_customer_perpanjangan pp JOIN m_customer_po po ON po.id = pp.id_po
          JOIN m_customer c ON c.id = po.id_customer ORDER BY pp.id",
+            mm = crate::customer::mutasi_tahap("Meranti", "pp.id_po", "pp.id"),
+            mr = crate::customer::mutasi_tahap("RC", "pp.id_po", "pp.id"),
+        ),
     )
     .await?
     {
@@ -253,7 +300,7 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
         let i = *idx.entry(kunci).or_insert_with(|| {
             custs.push(Cust {
                 nama: tampil.clone(), id: cid.clone(), pos: Vec::new(), urut: Vec::new(), by_norm: HashMap::new(),
-                tot_ren: 0.0, tot_vol: 0.0, tot_nom: 0.0,
+                tot_ren: 0.0, tot_ren_rp: 0.0, tot_vol: 0.0, tot_nom: 0.0,
             });
             custs.len() - 1
         });
@@ -274,14 +321,23 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
             Some(x) if !x.is_empty() => x.to_string(),
             _ => "(Tanpa No)".to_string(),
         };
+        let kp = (teks(r, "cust").unwrap_or_default().trim().to_lowercase(), norm(r.get("no_po_kontrak").and_then(Value::as_str)));
         let mut items = [item_kosong(), item_kosong(), item_kosong()];
-        let mut tot_ren = 0.0;
+        let (mut tot_ren, mut tot_ren_rp) = (0.0, 0.0);
         for k in 0..3 {
             items[k].harga = harga[k];
             items[k].rencana = rencana[k];
+            // mutasi sisa kontrak sudah ikut volume tahapnya (awal / perpanjangan), jadi dinilai harga tahap itu
+            items[k].rencana_nominal = nilai_kuota(k, harga[k], &kp, &volume_awal, &pp_po, &awal_blok, &ext_blok);
             tot_ren += rencana[k];
+            tot_ren_rp += items[k].rencana_nominal;
         }
-        let po = Po { no_po: no_po.clone(), status: teks(r, "status").unwrap_or_default(), matched: true, items, tot_ren, tot_vol: 0.0, tot_nom: 0.0 };
+        let po = Po {
+            no_po: no_po.clone(), status: teks(r, "status").unwrap_or_default(), matched: true, items, tot_ren, tot_ren_rp,
+            tot_vol: 0.0, tot_nom: 0.0,
+            tgl_mulai: r.get("tgl_mulai").cloned().unwrap_or(Value::Null),
+            tgl_berakhir: r.get("tgl_berakhir").cloned().unwrap_or(Value::Null),
+        };
         let c = &mut custs[ci];
         c.pos.push(po);
         let pi = c.pos.len() - 1;
@@ -334,7 +390,8 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
                 None => {
                     c.pos.push(Po {
                         no_po: "(PO tidak terdaftar)".into(), status: "-".into(), matched: false,
-                        items: [item_kosong(), item_kosong(), item_kosong()], tot_ren: 0.0, tot_vol: 0.0, tot_nom: 0.0,
+                        items: [item_kosong(), item_kosong(), item_kosong()], tot_ren: 0.0, tot_ren_rp: 0.0, tot_vol: 0.0,
+                        tot_nom: 0.0, tgl_mulai: Value::Null, tgl_berakhir: Value::Null,
                     });
                     let i = c.pos.len() - 1;
                     c.urut.push(("(PO tidak terdaftar)".into(), i));
@@ -369,11 +426,11 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
     // finalisasi
     let mut urutan: Vec<usize> = (0..custs.len()).collect();
     urutan.sort_by_key(|i| custs[*i].nama.to_lowercase());
-    let (mut g_ren, mut g_vol, mut g_nom) = (0.0f64, 0.0f64, 0.0f64);
+    let (mut g_ren, mut g_ren_rp, mut g_vol, mut g_nom) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
     let mut out = Vec::new();
     for ci in urutan {
         let c = &mut custs[ci];
-        let mut c_ren = 0.0f64;
+        let (mut c_ren, mut c_ren_rp) = (0.0f64, 0.0f64);
         let mut daftar: Vec<usize> = c.urut.iter().map(|(_, i)| *i).collect();
         let mut pos_json: Vec<(bool, String, Value)> = Vec::new();
         for pi in daftar.drain(..) {
@@ -387,28 +444,34 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
                     it.harga = round_py(it.nominal / it.volume, 2);
                 }
                 it.rencana = round_py(it.rencana, 2);
+                it.rencana_nominal = round_py(it.rencana_nominal, 2);
                 it.volume = round_py(it.volume, 2);
                 it.nominal = round_py(it.nominal, 2);
                 items.push(json!({
-                    "kelompok": KEL[k], "rencana": it.rencana, "volume": it.volume, "harga": it.harga,
+                    "kelompok": KEL[k], "rencana": it.rencana, "rencana_nominal": it.rencana_nominal, "volume": it.volume, "harga": it.harga,
                     "nominal": it.nominal, "harga_beragam": it.beragam,
                 }));
             }
             po.tot_ren = round_py(po.tot_ren, 2);
+            po.tot_ren_rp = round_py(po.tot_ren_rp, 2);
             po.tot_vol = round_py(po.tot_vol, 2);
             po.tot_nom = round_py(po.tot_nom, 2);
             c_ren += po.tot_ren;
+            c_ren_rp += po.tot_ren_rp;
             pos_json.push((
                 po.matched,
                 po.no_po.to_lowercase(),
                 json!({
                     "no_po": po.no_po, "status": po.status, "matched": po.matched, "items": items,
-                    "total_rencana": po.tot_ren, "total_vol": po.tot_vol, "total_nominal": po.tot_nom,
+                    "total_rencana": po.tot_ren, "total_rencana_nominal": po.tot_ren_rp,
+                    "tgl_mulai": po.tgl_mulai, "tgl_berakhir": po.tgl_berakhir, "total_vol": po.tot_vol, "total_nominal": po.tot_nom,
                 }),
             ));
         }
         pos_json.sort_by(|a, b| (!a.0, &a.1).cmp(&(!b.0, &b.1)));
         c.tot_ren = round_py(c_ren, 2);
+        c.tot_ren_rp = round_py(c_ren_rp, 2);
+        g_ren_rp += c.tot_ren_rp;
         c.tot_vol = round_py(c.tot_vol, 2);
         c.tot_nom = round_py(c.tot_nom, 2);
         g_ren += c.tot_ren;
@@ -417,11 +480,12 @@ pub async fn hitung(s: &AppState, tahun: Option<i64>, bulan: Option<i64>) -> Res
         out.push(json!({
             "customer": c.nama, "id_customer": c.id.clone().unwrap_or(Value::Null),
             "pos": pos_json.into_iter().map(|x| x.2).collect::<Vec<_>>(),
-            "total_rencana": c.tot_ren, "total_vol": c.tot_vol, "total_nominal": c.tot_nom,
+            "total_rencana": c.tot_ren, "total_rencana_nominal": c.tot_ren_rp, "total_vol": c.tot_vol, "total_nominal": c.tot_nom,
         }));
     }
     Ok(json!({
-        "customers": out, "grand_total_rencana": round_py(g_ren, 2), "grand_total_vol": round_py(g_vol, 2),
+        "customers": out, "grand_total_rencana": round_py(g_ren, 2),
+        "grand_total_rencana_nominal": round_py(g_ren_rp, 2), "grand_total_vol": round_py(g_vol, 2),
         "grand_total_nominal": round_py(g_nom, 2),
     }))
 }
@@ -551,4 +615,30 @@ async fn nominal_unduh(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> 
         simpan(wb).map_err(e)?,
     )
         .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ext(vm: f64, hm: f64) -> Ext {
+        Ext { id: 0, judul: Value::Null, vol: [vm, 0.0, 0.0], harga: [hm, 0.0, 0.0] }
+    }
+
+    #[test]
+    fn nilai_kuota_ikut_tahap_harga() {
+        let kp = ("a".to_string(), "po1".to_string());
+        // PO 100 m³ @1000: 60 di luar blok, blok B 40 @1500 (+10 perpanjangan tanpa harga = 1500),
+        // perpanjangan PO 20 @2000, blok C hanya di perpanjangan 5 tanpa harga (= harga PO)
+        let volume_awal = HashMap::from([(kp.clone(), [60.0, 0.0, 0.0])]);
+        let pp_po = HashMap::from([(kp.clone(), vec![ext(20.0, 2000.0)])]);
+        let kb = |b: &str| (kp.0.clone(), kp.1.clone(), Some(b.to_string()));
+        let awal_blok = HashMap::from([(kb("B"), ([40.0, 0.0, 0.0], [1500.0, 0.0, 0.0]))]);
+        let ext_blok = HashMap::from([(kb("B"), vec![ext(10.0, 0.0)]), (kb("C"), vec![ext(5.0, 0.0)])]);
+        let rp = nilai_kuota(0, 1000.0, &kp, &volume_awal, &pp_po, &awal_blok, &ext_blok);
+        assert_eq!(rp, 60.0 * 1000.0 + 20.0 * 2000.0 + 40.0 * 1500.0 + 10.0 * 1500.0 + 5.0 * 1000.0);
+        // PO lain tidak ikut
+        let lain = ("a".to_string(), "po2".to_string());
+        assert_eq!(nilai_kuota(0, 1000.0, &lain, &volume_awal, &pp_po, &awal_blok, &ext_blok), 0.0);
+    }
 }

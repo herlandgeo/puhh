@@ -139,7 +139,8 @@ function PluginSaya() {
 
 function ReviewPengajuan() {
   const [rows, setRows] = useState<Rec[] | null>(null)
-  const [filter, setFilter] = useState('terbuka')
+  // semua (yang terbuka tetap di atas): dulu bawaan 'terbuka' sehingga layar tampak kosong bila tak ada yang menunggu
+  const [filter, setFilter] = useState('')
   const [buka, setBuka] = useState<number | null>(null)
   const muat = useCallback(() => {
     setRows(null)

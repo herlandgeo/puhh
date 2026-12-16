@@ -9,9 +9,9 @@ import toast from 'react-hot-toast'
 import { Package, Download, RefreshCw, Plus, Trash2, Save, X, Sparkles, Edit2, Upload, Eye } from 'lucide-react'
 import TabelAtribut from '../../components/TabelAtribut'
 import KpiStrip from '../../components/KpiStrip'
-import { fmtTgl } from '../../utils/fmt'
+import { fmtTgl, tglLokal } from '../../utils/fmt'
 import { useConfirm } from '../../components/ConfirmModal'
-import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
+import { fmtVol4 as fmtV, fmtVol as fmtKB, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
 import { useTpk, tpkBawaan, namaTpk, pTpk, pTgl, FilterTanggal, JENIS_META, KELOMPOK_OPT, Loading, useBisaTulis, type Rentang } from './kerangka'
 import LaporanPenggunaanKB from './LaporanPenggunaanKB'
 
@@ -27,7 +27,7 @@ export default function TabProduksi() {
 
   useEffect(() => {
     api.get('/industri/produksi/ringkasan', { params: pTpk(tpk) }).then(r => setRingkasan(r.data)).catch(() => {})
-  }, [refreshKey])
+  }, [refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti (key di IndustriPortal)
 
   const onChanged = () => setRefreshKey(k => k + 1)
 
@@ -77,7 +77,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
   const m = JENIS_META[jenis]
   // TPK produksi: ikut pilihan portal bila ada, selain itu bawaan jenisnya
   const [kodeTpk, setKodeTpk] = useState(tpk || tpkBawaan(jenis))
-  const today = new Date().toISOString().slice(0, 10)
+  const today = tglLokal()
   const [tanggal, setTanggal] = useState(today)
   const [keterangan, setKeterangan] = useState('')
   const [bahanText, setBahanText] = useState('')
@@ -254,7 +254,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
             </button>
             {groups && (
               <div className="text-xs mt-2" style={{ color: 'var(--c-text2)' }}>
-                {bahanList.length} batang · <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtV(totalBahan)} m³</span>
+                {bahanList.length} batang · <span className="font-mono font-bold" style={{ color: 'var(--c-accent)' }}>{fmtKB(totalBahan)} m³</span>
               </div>
             )}
           </div>
@@ -268,7 +268,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
                   {g.kelompok_jenis === 'Meranti'
                     ? <span className="badge badge-teal">Meranti</span>
                     : <span className="badge badge-blue">{g.kelompok_jenis === 'RC' ? 'Rimba Campuran' : g.kelompok_jenis}</span>}
-                  <span className="text-xs font-mono font-bold" style={{ color: 'var(--c-text)' }}>{fmtV(g.total_volume)} m³</span>
+                  <span className="text-xs font-mono font-bold" style={{ color: 'var(--c-text)' }}>{fmtKB(g.total_volume)} m³</span>
                 </div>
                 <div className="text-xs" style={{ color: 'var(--c-text3)' }}>{fmtN(g.count)} batang</div>
               </div>
@@ -310,7 +310,7 @@ function ProduksiForm({ jenis, onSaved }: { jenis: string; onSaved: () => void }
 
         {lewat && (lewat.baris.length > 0 || lewat.kosong > 0) && (
           <div className="rounded-lg p-3 mb-2 text-xs"
-            style={{ background: 'var(--t-kuning-bg3)', border: '1px solid #fcd34d', color: '#92400e' }}>
+            style={{ background: 'var(--t-kuning-bg3)', border: '1px solid var(--t-oranye-garis)', color: 'var(--t-oranye-tx)' }}>
             <div className="flex items-start justify-between gap-2">
               <div className="font-bold">
                 {lewat.dibaca} baris terbaca · {lewat.baris.length + lewat.kosong} dilewati
@@ -424,7 +424,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat data produksi'))
       .finally(() => setLoading(false))
-  }, [jenis, page, refreshKey, rentang.dari, rentang.ke])
+  }, [jenis, page, refreshKey, rentang.dari, rentang.ke]) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti; rentang diwakili rentang.dari/ke
 
   // kembali ke halaman pertama saat rentang tanggal diganti
   useEffect(() => { setPage(1) }, [rentang.dari, rentang.ke])
@@ -469,7 +469,7 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
       <div className="overflow-x-auto">
         <KpiStrip items={[
           { label: `Produksi ${m.label}`, ikon: m.icon, warna: m.color, nilai: fmtN(rows.length), sub: 'kegiatan' },
-          { label: 'Bahan Baku', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.bahan_baku_m3) || 0), 0))} m³` },
+          { label: 'Bahan Baku', nilai: `${fmtKB(rows.reduce((a: number, r: Rec) => a + (Number(r.bahan_baku_m3) || 0), 0))} m³` },
           { label: 'Vol Olahan', nilai: `${fmtV(rows.reduce((a: number, r: Rec) => a + (Number(r.volume_olahan_m3) || 0), 0))} m³`, warna: 'var(--t-teal-kuat)' },
         ]} />
         <TabelAtribut
@@ -477,14 +477,14 @@ function ProduksiList({ jenis, refreshKey, onChanged, rentang = {}, onRentang }:
           kolom={[
     { kunci: 'tanggal', label: 'Tanggal', lebar: 150, nilai: r => r.tanggal,
       render: r => <>{r.tanggal ? fmtTgl(r.tanggal) : ''}{r.saldo_awal && (
-        <span className="badge ml-1.5" style={{ background: '#e0f2fe', color: 'var(--t-sky-tx)', border: '1px solid #7dd3fc' }}
+        <span className="badge ml-1.5" style={{ background: 'var(--t-sky-bg2)', color: 'var(--t-sky-tx)', border: '1px solid var(--t-sky-garis)' }}
           title="Stok awal; dihitung sebagai stok, tidak dihitung sebagai hasil produksi maupun rendemen">Saldo Awal</span>)}</> },
     { kunci: 'kode_tpk', label: 'Lokasi TPK', lebar: 150, nilai: r => namaTpk(daftar, r.kode_tpk),
       render: r => <span className="badge" style={r.kode_tpk === 'TPKO-KM1'
         ? { background: 'var(--t-ungu-bg3)', color: 'var(--t-ungu-tx3)', border: '1px solid var(--t-ungu-garis2)' }
         : { background: 'var(--t-hijau-bg3)', color: 'var(--t-hijau-tx3)', border: '1px solid var(--t-hijau-garis2)' }}>{namaTpk(daftar, r.kode_tpk)}</span> },
     { kunci: 'batang', label: 'Batang', lebar: 70, num: true, nilai: r => Number(r.batang) || 0, format: v => fmtN(v), jumlah: true },
-    { kunci: 'bahan_baku_m3', label: 'Bahan Baku (m³)', lebar: 115, num: true, nilai: r => Number(r.bahan_baku_m3) || 0, format: fmtV, jumlah: true, labelJumlah: 'Bahan baku' },
+    { kunci: 'bahan_baku_m3', label: 'Bahan Baku (m³)', lebar: 115, num: true, nilai: r => Number(r.bahan_baku_m3) || 0, format: fmtKB, jumlah: true, labelJumlah: 'Bahan baku' },
     { kunci: 'hasil_count', label: 'Set Ukuran', lebar: 80, num: true, format: v => fmtN(v) },
     { kunci: 'volume_olahan_m3', label: 'Vol Olahan (m³)', lebar: 115, num: true, nilai: r => Number(r.volume_olahan_m3) || 0, format: fmtV, jumlah: true, labelJumlah: 'Olahan' },
     !isGerg && { kunci: 'berat_ton', label: 'Berat (ton)', lebar: 90, num: true, format: v => v ? fmtT(v) : '' },
@@ -608,7 +608,7 @@ function ProduksiDetailModal({ jenis, d, onClose, onSaved }: { jenis: string; d:
                   <td className="text-xs">{b.kelompok_jenis || '-'}</td>
                   <td className="text-xs">{b.jenis || '-'}</td>
                   <td className="font-mono text-xs" style={{ color: 'var(--c-text2)' }}>{b.no_skshhk || '-'}</td>
-                  <td className="num font-mono">{fmtV(b.volume_m3)}</td>
+                  <td className="num font-mono">{fmtKB(b.volume_m3)}</td>
                 </tr>
               ))}
             </tbody>

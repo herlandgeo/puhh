@@ -5,7 +5,7 @@ import { useState, useEffect, type CSSProperties } from 'react'
 import api from '../../utils/api'
 import toast from 'react-hot-toast'
 import { Package, Layers, TrendingUp, FileText, Hammer, Boxes, Warehouse, ShoppingCart } from 'lucide-react'
-import { fmtVol4 as fmtV, fmtInt as fmtN, fmtVol as fmtT } from '../../utils/fmt'
+import { fmtVol4 as fmtV, fmtVol as fmtKB, fmtInt as fmtN, fmtVol as fmtT, fmtTglSlash } from '../../utils/fmt'
 import { useTpk, namaTpk, pTpk, JENIS_META, BULAN_NAMA, Kpi, Loading } from './kerangka'
 import type { Rec } from '../../types/data'
 
@@ -18,7 +18,7 @@ export default function TabMonitoring() {
       .then(r => setD(r.data))
       .catch(() => toast.error('Gagal memuat monitoring'))
       .finally(() => setLoading(false))
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- tab dipasang ulang saat TPK berganti (key di IndustriPortal)
 
   if (loading) return <Loading />
   if (!d) return null
@@ -31,7 +31,7 @@ export default function TabMonitoring() {
     <div className="space-y-4">
       {/* Stok & produksi */}
       <div className="kpi-sel">
-        <Kpi label="Stok Bahan Baku" value={`${fmtV(d.stok_bahan_baku)} m³`} icon={Package}
+        <Kpi label="Stok Bahan Baku" value={`${fmtKB(d.stok_bahan_baku)} m³`} icon={Package}
           color="var(--c-accent)" sub="kayu bulat siap olah" />
         <Kpi label="Stok Produk Olahan" value={`${fmtV(d.stok_produk)} m³`} icon={Boxes}
           color="var(--t-teal-kuat)" sub="siap jual, termasuk saldo awal" />
@@ -47,10 +47,10 @@ export default function TabMonitoring() {
           color="var(--c-danger)" sub={namaBulan} />
         <Kpi label="Nilai Penjualan" value={rp(jual.total_nilai)} icon={TrendingUp}
           color="#059669" sub={`total ${fmtV(jual.total_volume)} m³`} />
-        <Kpi label="Total Kayu Masuk" value={`${fmtV(s.total_volume)} m³`} icon={Warehouse}
+        <Kpi label="Total Kayu Masuk" value={`${fmtKB(s.total_volume)} m³`} icon={Warehouse}
           color="var(--c-blue)" sub={`${fmtN(s.total_batang)} batang`} />
         <Kpi label="Dokumen SKSHHK" value={fmtN(s.total_skshhk)} icon={FileText}
-          color="var(--t-sky-tx)" sub={s.tanggal_terakhir ? `terakhir ${new Date(s.tanggal_terakhir).toLocaleDateString('id-ID')}` : '-'} />
+          color="var(--t-sky-tx)" sub={s.tanggal_terakhir ? `terakhir ${fmtTglSlash(s.tanggal_terakhir)}` : '-'} />
       </div>
 
       <MonitoringPerTpk tpkList={tpk ? [tpk] : daftar.map(t => t.kode_tpk)} />
@@ -70,7 +70,7 @@ export default function TabMonitoring() {
                   ? <span className="badge badge-teal">Meranti</span>
                   : <span className="badge badge-blue">{r.kelompok === 'RC' ? 'Rimba Campuran' : r.kelompok}</span>}</td>
                 <td className="num font-mono">{fmtN(r.batang)}</td>
-                <td className="num font-mono font-bold">{fmtV(r.volume)}</td>
+                <td className="num font-mono font-bold">{fmtKB(r.volume)}</td>
               </tr>
             ))}
           </tbody>
@@ -129,8 +129,8 @@ function MonitoringPerTpk({ tpkList }: { tpkList: string[] }) {
                   <td colSpan={8} className="text-xs">
                     <b style={{ color: 'var(--c-text)' }}>{namaTpk(daftar, t.kode)}</b>
                     <span style={{ color: 'var(--c-text2)' }}>
-                      {' · '}stok bahan baku <b className="font-mono">{fmtV(t.summary?.stok_bahan_baku)} m³</b>
-                      {' · '}kayu masuk {fmtV(t.summary?.summary?.total_volume)} m³
+                      {' · '}stok bahan baku <b className="font-mono">{fmtKB(t.summary?.stok_bahan_baku)} m³</b>
+                      {' · '}kayu masuk {fmtKB(t.summary?.summary?.total_volume)} m³
                       {' · '}stok produk <b className="font-mono">{fmtV(t.summary?.stok_produk)} m³</b>
                     </span>
                   </td>

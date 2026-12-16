@@ -179,7 +179,7 @@ function TarifTahunan() {
       setRows(data)
     } catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load() }, [tahun])
+  useEffect(() => { load() }, [tahun]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
   useEffect(() => { api.get('/master/jenis').then(r => setJenis(r.data)).catch(() => {}) }, [])
 
   const handleSave = async (d: Rec) => {

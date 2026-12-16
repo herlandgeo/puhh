@@ -5,11 +5,11 @@
  */
 import { useState, useEffect, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus, Edit2, Trash2, Search, RefreshCw, Users, X, ChevronDown, ChevronUp, AlertTriangle, AlertCircle, Save } from 'lucide-react'
+import { Plus, Edit2, Trash2, Search, RefreshCw, Users, X, ChevronDown, ChevronUp, AlertTriangle, AlertCircle, Save, ArrowRightLeft } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api, { tampilGalat } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
-import { useConfirm } from '../components/ConfirmModal'
+import { useConfirm, useMintaAlasan } from '../components/ConfirmModal'
 import KpiStrip from '../components/KpiStrip'
 import { usePitaHalaman } from '../components/PitaPerintah'
 import { usePanelSamping, GrupPanel, RingkasPanel } from '../components/PanelSamping'
@@ -17,7 +17,7 @@ import { useStatusHalaman } from '../components/BarStatus'
 import { KotakCari, TombolBersihkan } from '../components/Saring'
 import TabelAtribut, { type Kolom } from '../components/TabelAtribut'
 
-import { fmtVol as fmtV, fmtVol4, fmtRp, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek, tglInput } from '../utils/fmt'
+import { fmtVol as fmtV, fmtVol4, fmtRp, fmtTglSlash as fmtTgl, fmtTgl as fmtTglPendek, tglInput, tglLokal } from '../utils/fmt'
 
 import type { Rec } from '../types/data'
 import type { Customer, CustomerPo } from '../types/entities'
@@ -146,7 +146,7 @@ function CustomerForm({ initial, onSave, onClose }: { initial: Rec | null; onSav
 
           {tab === 'pic' && (
             <>
-              <div className="rounded-xl p-3 text-xs" style={{background:'var(--t-biru-bg)',border:'1px solid #bfdbfe',color:'var(--t-biru-tx)'}}>
+              <div className="rounded-xl p-3 text-xs" style={{background:'var(--t-biru-bg)',border:'1px solid var(--t-biru-garis)',color:'var(--t-biru-tx)'}}>
                 PIC = contact person dari pihak pembeli
               </div>
               <div>
@@ -205,7 +205,7 @@ function PerpanjanganManager({ customerId, poId, onChanged, awalMeranti = 0, awa
     try { const { data } = await api.get(`/customer/${customerId}/po/${poId}/perpanjangan`); setRows(data) }
     catch {} finally { setLoading(false) }
   }
-  useEffect(() => { load() }, [customerId, poId])
+  useEffect(() => { load() }, [customerId, poId]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const set = (k: string,v: any) => setForm(f => ({ ...f, [k]: v }))
 
@@ -579,9 +579,12 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
           <input className="input" type="number" step="0.0001" min="0" value={form.volume_stapel_rc_m3} onChange={e=>set('volume_stapel_rc_m3',e.target.value)} placeholder="0"/>
         </div>
       </div>
-      {blok.length === 0 && <>
+      {/* harga gabungan tetap ada: dipakai penjualan dari blok di luar rincian (dibolehkan) */}
+      <>
       <div className="text-xs font-semibold uppercase tracking-wide mt-1" style={{color:'var(--c-warn)'}}>
-        Harga per Kelompok (Rp/m³) <span className="font-normal normal-case" style={{color:'var(--c-text3)'}}>· berlaku bila PO tanpa rincian blok; tambahkan rincian blok bila harga tiap blok berbeda</span>
+        Harga per Kelompok (Rp/m³) <span className="font-normal normal-case" style={{color:'var(--c-text3)'}}>{blok.length === 0
+          ? '· berlaku bila PO tanpa rincian blok; tambahkan rincian blok bila harga tiap blok berbeda'
+          : '· untuk penjualan dari blok di luar rincian; blok yang dirinci memakai harganya sendiri'}</span>
       </div>
       <div className="grid grid-cols-3 gap-3">
         <div>
@@ -597,7 +600,7 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
           <input className="input" type="number" step="1" min="0" value={form.harga_ki_rp} onChange={e=>set('harga_ki_rp',e.target.value)} placeholder="0"/>
         </div>
       </div>
-      </>}
+      </>
       <BlokPO blok={blok} setBlok={setBlok} opsi={opsiBlok}
         kontrak={{ meranti: angka(form.volume_meranti_m3) + angka(initial?.tambah_meranti) - dialokasiPerpanjangan('meranti'),
                    rc:      angka(form.volume_rc_m3)      + angka(initial?.tambah_rc)      - dialokasiPerpanjangan('rc') }}/>
@@ -653,10 +656,10 @@ function POForm({ customerId, initial, onSaved, onClose, onRefresh }: { customer
 // ── Status badge ──────────────────────────────────────────
 /** Baris blok yang hanya ada di perpanjangan PO (mis. TPTJ): kuota & realisasinya terpisah dari PO induk. */
 // ── Satu tabel realisasi per kelompok (Meranti / Rimba Campuran / stapel) ──
-interface KelompokRealisasi { judul: string; warna: string; vol: string; kon: string; pct: string; warn: string; tambah?: string; awal?: string; stapel?: boolean }
+interface KelompokRealisasi { judul: string; warna: string; vol: string; kon: string; pct: string; warn: string; tambah?: string; awal?: string; mutasi?: string; stapel?: boolean }
 const KELOMPOK_REALISASI: KelompokRealisasi[] = [
-  { judul: 'Realisasi Meranti', warna: 'var(--t-ungu-kuat)', vol: 'volume_meranti', kon: 'volume_kontrak_meranti', pct: 'pct_meranti', warn: 'warning_meranti', tambah: 'tambah_meranti', awal: 'volume_kontrak_meranti_awal' },
-  { judul: 'Realisasi Rimba Campuran', warna: 'var(--t-cyan-kuat)', vol: 'volume_rc', kon: 'volume_kontrak_rc', pct: 'pct_rc', warn: 'warning_rc', tambah: 'tambah_rc', awal: 'volume_kontrak_rc_awal' },
+  { judul: 'Realisasi Meranti', warna: 'var(--t-ungu-kuat)', vol: 'volume_meranti', kon: 'volume_kontrak_meranti', pct: 'pct_meranti', warn: 'warning_meranti', tambah: 'tambah_meranti', awal: 'volume_kontrak_meranti_awal', mutasi: 'mutasi_meranti' },
+  { judul: 'Realisasi Rimba Campuran', warna: 'var(--t-cyan-kuat)', vol: 'volume_rc', kon: 'volume_kontrak_rc', pct: 'pct_rc', warn: 'warning_rc', tambah: 'tambah_rc', awal: 'volume_kontrak_rc_awal', mutasi: 'mutasi_rc' },
   { judul: 'Realisasi Stapel Meranti', warna: 'var(--c-success)', vol: 'volume_stapel_meranti', kon: 'volume_kontrak_stapel_meranti', pct: 'pct_stapel_meranti', warn: 'warning_stapel_meranti', stapel: true },
   { judul: 'Realisasi Stapel Rimba Campuran', warna: '#059669', vol: 'volume_stapel_rc', kon: 'volume_kontrak_stapel_rc', pct: 'pct_stapel_rc', warn: 'warning_stapel_rc', stapel: true },
 ]
@@ -703,6 +706,7 @@ function TabelRealisasi({ k, rows, aksi, tandai }: { k: KelompokRealisasi; rows:
                 <td style={{ ...td, color: 'var(--c-text2)' }} title={k.tambah && po[k.tambah] ? `awal ${fmtV(po[k.awal!])} + perpanjangan ${fmtV(po[k.tambah])}` : undefined}>
                   {kon ? fmtV(kon) : '-'}
                   {k.tambah && po[k.tambah] > 0 && <div style={{ fontSize: 11, color: 'var(--t-sky-tx)' }}>+{fmtV(po[k.tambah])} perpanjangan</div>}
+                  {k.mutasi && Number(po[k.mutasi]) !== 0 && <div style={{ fontSize: 11, color: 'var(--t-sky-tx)' }}>{po[k.mutasi] > 0 ? '+' : '−'}{fmtV(Math.abs(po[k.mutasi]))} mutasi</div>}
                 </td>
                 <td style={{ ...td, fontWeight: 600, color: sisa != null && sisa < 0 ? 'var(--c-danger)' : 'var(--c-text)' }}>
                   {sisa != null ? fmtR(sisa) : '-'}
@@ -728,7 +732,7 @@ function TabelRealisasi({ k, rows, aksi, tandai }: { k: KelompokRealisasi; rows:
 
 function StatusBadge({ warn, pct }: { warn?: string; pct: number }) {
   if (warn === 'selesai') return (
-    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#e0f2fe',color:'var(--t-sky-tx)'}}>✓ SELESAI</span>
+    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-sky-bg2)',color:'var(--t-sky-tx)'}}>✓ SELESAI</span>
   )
   if (warn === 'kritis') return (
     <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-merah-bg2)',color:'var(--c-danger)'}}>
@@ -741,7 +745,7 @@ function StatusBadge({ warn, pct }: { warn?: string; pct: number }) {
     </span>
   )
   if (pct != null) return (
-    <span className="inline-flex text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'#d1fae5',color:'#065f46'}}>✓ {pct}%</span>
+    <span className="inline-flex text-xs px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:'var(--t-hijau-bg2)',color:'var(--t-hijau-tx4)'}}>✓ {pct}%</span>
   )
   return <span className="text-xs" style={{color:'var(--c-text3)'}}>-</span>
 }
@@ -778,7 +782,7 @@ function LokasiManager({ customerId, canCreate, canEdit }: { customerId: any; ca
       .catch(() => setRows([]))
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load() }, [customerId])
+  useEffect(() => { load() }, [customerId]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const handleSave = async () => {
     if (!form) return
@@ -925,7 +929,7 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
       .catch(() => setRows([]))
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load() }, [customerId])
+  useEffect(() => { load() }, [customerId]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const handleDelete = async (po: any) => {
     if (!await confirmDialog({
@@ -1055,6 +1059,158 @@ function RekapPO({ customerId, canCreate, canEdit }: { customerId: any; canCreat
           ))}
         </div>
       )}
+      {rows.length > 0 && <MutasiKontrak customerId={customerId} pos={rows} bolehTulis={!!canCreate} onChanged={load}/>}
+    </div>
+  )
+}
+
+// ── Mutasi sisa kontrak ───────────────────────────────────
+// Sisa volume Meranti/RC satu TAHAP kontrak (kontrak awal atau perpanjangan/addendum) dipindah ke tahap lain,
+// perpanjangan baru, atau kontrak baru pembeli yang sama; jejaknya tetap (batal = ditandai). Lihat mutasi_kontrak.rs.
+const namaTahap = (noPo: string, judul?: string | null) => (judul ? `${noPo} › ${judul}` : noPo)
+const kunciTahap = (t: Rec) => `${t.id_po}:${t.id_pp ?? ''}`
+const BARU_KOSONG = { nomor: '', tgl_mulai: '', tgl_berakhir: '', harga_meranti_rp: '', harga_rc_rp: '', keterangan: '' }
+
+function MutasiKontrak({ customerId, pos, bolehTulis, onChanged }: { customerId: any; pos: Rec[]; bolehTulis: boolean; onChanged: () => void }) {
+  const mintaAlasan = useMintaAlasan()
+  const [rows, setRows] = useState<Rec[]>([])
+  const [tahap, setTahap] = useState<Rec[] | null>(null)
+  const [form, setForm] = useState<Rec | null>(null)
+  const [baru, setBaru] = useState(BARU_KOSONG)
+  const [simpan, setSimpan] = useState(false)
+  const load = () => { api.get(`/customer/${customerId}/mutasi`).then(r => setRows(r.data || [])).catch(() => setRows([])) }
+  useEffect(() => { load() }, [customerId]) // eslint-disable-line react-hooks/exhaustive-deps -- muat ulang hanya saat pembeli berganti
+  const buka = () => {
+    setForm({ asal: '', tujuan: '', jenis: 'ada', po_pp: '', kelompok: 'Meranti', volume_m3: '', tanggal: tglLokal(), keterangan: '' })
+    setBaru(BARU_KOSONG); setTahap(null)
+    api.get(`/customer/${customerId}/mutasi/tahap`).then(r => setTahap(r.data || [])).catch(() => setTahap([]))
+  }
+
+  const k = form?.kelompok === 'RC' ? 'rc' : 'meranti'
+  const asal = tahap?.find(t => kunciTahap(t) === form?.asal)
+  const sisa = asal ? Math.max(0, Number(asal[`sisa_${k}`] || 0)) : null
+  const label = (t: Rec) => `${namaTahap(t.no_po_kontrak, t.judul ?? (t.id_pp ? '' : 'Kontrak awal'))} · sisa ${fmtV(Math.max(0, Number(t[`sisa_${k}`] || 0)))} m³`
+  const ubahBaru = (kunci: keyof typeof BARU_KOSONG) => (e: { target: { value: string } }) => setBaru({ ...baru, [kunci]: e.target.value })
+
+  const kirim = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!form || !asal) return
+    const tujuan = tahap?.find(t => kunciTahap(t) === form.tujuan)
+    const harga = (x: string) => (x.trim() ? Number(x) : null)
+    setSimpan(true)
+    try {
+      await api.post(`/customer/${customerId}/mutasi`, {
+        id_po_asal: asal.id_po, id_pp_asal: asal.id_pp, kelompok: form.kelompok, volume_m3: form.volume_m3,
+        tanggal: form.tanggal, keterangan: form.keterangan, tujuan_jenis: form.jenis,
+        id_po_tujuan: form.jenis === 'ada' ? tujuan?.id_po : form.jenis === 'perpanjangan_baru' ? Number(form.po_pp) : null,
+        id_pp_tujuan: form.jenis === 'ada' ? tujuan?.id_pp ?? null : null,
+        baru: form.jenis === 'ada' ? null : { ...baru, nomor: baru.nomor.trim(), harga_meranti_rp: harga(baru.harga_meranti_rp), harga_rc_rp: harga(baru.harga_rc_rp) },
+      })
+      toast.success('Mutasi kontrak tercatat'); setForm(null); load(); onChanged()
+    } catch {} finally { setSimpan(false) }
+  }
+  const batal = async (m: Rec) => {
+    const alasan = await mintaAlasan({ title: 'Batalkan mutasi?', message: `${fmtV(m.volume_m3)} m³ ${m.kelompok === 'RC' ? 'Rimba Campuran' : 'Meranti'} dari ${namaTahap(m.no_po_asal, m.judul_pp_asal)} ke ${namaTahap(m.no_po_tujuan, m.judul_pp_tujuan)}. Riwayatnya tetap tersimpan.`, isian: 'Alasan pembatalan', confirmText: 'Batalkan mutasi' })
+    if (!alasan) return
+    try { await api.post(`/customer/${customerId}/mutasi/${m.id}/batal`, { alasan }); load(); onChanged() } catch {}
+  }
+  const keteranganHarga = form?.jenis === 'perpanjangan_baru' ? ' (kosong = harga PO)' : ''
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="font-bold text-xs uppercase tracking-wide" style={{color:'var(--c-accent)'}}>Mutasi Sisa Kontrak</span>
+        {bolehTulis && !form && (
+          <button onClick={buka} className="btn btn-secondary btn-sm">
+            <ArrowRightLeft size={12}/> Mutasi sisa
+          </button>
+        )}
+      </div>
+      {form && (
+        <form onSubmit={kirim} className="card p-3 grid grid-cols-2 md:grid-cols-3 gap-2">
+          <div><label className="label" htmlFor="mk-kel">Kelompok</label>
+            <select id="mk-kel" className="input" value={form.kelompok} onChange={e => setForm({ ...form, kelompok: e.target.value })}>
+              <option value="Meranti">Meranti</option><option value="RC">Rimba Campuran</option>
+            </select></div>
+          <div className="md:col-span-2"><label className="label" htmlFor="mk-asal">Dari kontrak / tahap</label>
+            <select id="mk-asal" className="input" required disabled={!tahap} value={form.asal} onChange={e => setForm({ ...form, asal: e.target.value })}>
+              <option value="">{tahap ? '— Pilih kontrak / tahap —' : 'Memuat…'}</option>
+              {(tahap ?? []).map(t => <option key={kunciTahap(t)} value={kunciTahap(t)}>{label(t)}</option>)}
+            </select></div>
+          <div><label className="label" htmlFor="mk-vol">Volume (m³)</label>
+            <input id="mk-vol" className="input" type="number" step="0.0001" min="0.0001" max={sisa ?? undefined} required value={form.volume_m3}
+              onChange={e => setForm({ ...form, volume_m3: e.target.value })}/>
+            {sisa != null && <div className="text-xs mt-0.5" style={{color:'var(--c-text3)'}}>Sisa tahap asal: {fmtV(sisa)} m³
+              {sisa > 0 && <button type="button" className="ml-1 underline" onClick={() => setForm({ ...form, volume_m3: String(sisa) })}>pakai semua</button>}</div>}</div>
+          <div><label className="label" htmlFor="mk-tgl">Tanggal mutasi</label>
+            <input id="mk-tgl" className="input" type="date" value={form.tanggal} onChange={e => setForm({ ...form, tanggal: e.target.value })}/></div>
+          <div><label className="label" htmlFor="mk-ket">Keterangan mutasi</label>
+            <input id="mk-ket" className="input" value={form.keterangan} placeholder="Mis. dasar addendum No. …" onChange={e => setForm({ ...form, keterangan: e.target.value })}/></div>
+          <fieldset className="col-span-full flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            <legend className="label">Pindah ke</legend>
+            {([['ada', 'Kontrak / tahap yang ada'], ['perpanjangan_baru', 'Perpanjangan / addendum baru'], ['kontrak_baru', 'Kontrak baru']] as const).map(([n, t]) => (
+              <label key={n} className="inline-flex items-center gap-1.5" style={{minHeight: 24}}>
+                <input type="radio" name="mk-jenis" checked={form.jenis === n} onChange={() => setForm({ ...form, jenis: n })}/> {t}
+              </label>
+            ))}
+          </fieldset>
+          {form.jenis === 'ada' && (
+            <div className="md:col-span-2"><label className="label" htmlFor="mk-tujuan">Ke kontrak / tahap</label>
+              <select id="mk-tujuan" className="input" required value={form.tujuan} onChange={e => setForm({ ...form, tujuan: e.target.value })}>
+                <option value="">— Pilih kontrak / tahap —</option>
+                {(tahap ?? []).filter(t => kunciTahap(t) !== form.asal).map(t => <option key={kunciTahap(t)} value={kunciTahap(t)}>{label(t)}</option>)}
+              </select></div>
+          )}
+          {form.jenis === 'perpanjangan_baru' && (
+            <div><label className="label" htmlFor="mk-popp">PO yang diperpanjang</label>
+              <select id="mk-popp" className="input" required value={form.po_pp} onChange={e => setForm({ ...form, po_pp: e.target.value })}>
+                <option value="">— Pilih PO —</option>
+                {pos.map(p => <option key={p.id} value={p.id}>{p.no_po_kontrak}</option>)}
+              </select></div>
+          )}
+          {form.jenis !== 'ada' && (<>
+            <div><label className="label" htmlFor="mk-nomor">{form.jenis === 'kontrak_baru' ? 'No. PO/Kontrak baru' : 'Judul / No. addendum'}</label>
+              <input id="mk-nomor" className="input" required value={baru.nomor} onChange={ubahBaru('nomor')}/></div>
+            <div><label className="label" htmlFor="mk-mulai">Tanggal mulai</label>
+              <input id="mk-mulai" className="input" type="date" value={baru.tgl_mulai} onChange={ubahBaru('tgl_mulai')}/></div>
+            <div><label className="label" htmlFor="mk-akhir">Tanggal berakhir</label>
+              <input id="mk-akhir" className="input" type="date" min={baru.tgl_mulai || undefined} value={baru.tgl_berakhir} onChange={ubahBaru('tgl_berakhir')}/></div>
+            <div><label className="label" htmlFor="mk-hm">Harga Meranti /m³{keteranganHarga}</label>
+              <input id="mk-hm" className="input" type="number" min="0" step="any" value={baru.harga_meranti_rp} onChange={ubahBaru('harga_meranti_rp')}
+                required={form.jenis === 'kontrak_baru' && k === 'meranti'}/></div>
+            <div><label className="label" htmlFor="mk-hr">Harga RC /m³{keteranganHarga}</label>
+              <input id="mk-hr" className="input" type="number" min="0" step="any" value={baru.harga_rc_rp} onChange={ubahBaru('harga_rc_rp')}
+                required={form.jenis === 'kontrak_baru' && k === 'rc'}/></div>
+            <div><label className="label" htmlFor="mk-ketbaru">Keterangan {form.jenis === 'kontrak_baru' ? 'kontrak' : 'addendum'}</label>
+              <input id="mk-ketbaru" className="input" value={baru.keterangan} onChange={ubahBaru('keterangan')}/></div>
+          </>)}
+          <div className="col-span-full text-xs" style={{color:'var(--c-text2)'}}>
+            Hanya sisa yang belum terjual yang dipindah. Volume pindahan dijual dengan harga tahap tujuan; nominal penjualan yang sudah terjadi tidak berubah. Kontrak atau addendum baru dibuat bersama mutasi.
+          </div>
+          <div className="col-span-full flex gap-2 justify-end">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setForm(null)}>Batal</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={simpan || !tahap}><Save size={12}/> Simpan mutasi</button>
+          </div>
+        </form>
+      )}
+      {rows.length === 0 ? (
+        <div className="text-xs" style={{color:'var(--c-text3)'}}>Belum ada mutasi kontrak.</div>
+      ) : (
+        <table className="tbl text-xs">
+          <thead><tr><th>Tanggal</th><th>Dari</th><th>Ke</th><th>Kelompok</th><th className="num">Volume (m³)</th><th>Keterangan</th><th>Dicatat oleh</th><th>Status</th>{bolehTulis && <th><span className="sr-only">Aksi</span></th>}</tr></thead>
+          <tbody>
+            {rows.map(m => (
+              <tr key={m.id} style={m.dibatalkan_pada ? { color: 'var(--c-text3)' } : undefined}>
+                <td>{fmtTgl(m.tanggal)}</td><td>{namaTahap(m.no_po_asal, m.judul_pp_asal)}</td><td>{namaTahap(m.no_po_tujuan, m.judul_pp_tujuan)}</td>
+                <td>{m.kelompok === 'RC' ? 'Rimba Campuran' : 'Meranti'}</td><td className="num">{fmtV(m.volume_m3)}</td>
+                <td>{m.keterangan || '-'}</td><td>{m.dibuat_nama || '-'}</td>
+                <td>{m.dibatalkan_pada ? `Dibatalkan ${m.dibatalkan_oleh || ''}${m.alasan_batal ? `: ${m.alasan_batal}` : ''}` : 'Berlaku'}</td>
+                {bolehTulis && <td>{!m.dibatalkan_pada && <button className="btn btn-secondary btn-sm" onClick={() => batal(m)}>Batalkan</button>}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   )
 }
@@ -1077,8 +1233,8 @@ export default function CustomerPage() {
       .catch(() => {})
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load(search, showNonaktif) }, [showNonaktif])
-  useEffect(() => { load() }, [])
+  // Juga muatan pertama; pencarian diterapkan lewat Enter/tombol
+  useEffect(() => { load(search, showNonaktif) }, [showNonaktif]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [params, setParams] = useSearchParams()
   useEffect(() => {
@@ -1104,7 +1260,7 @@ export default function CustomerPage() {
       toast.error('Pembeli tidak ada di daftar aktif. Aktifkan "Tampilkan Nonaktif".')
       setParams({}, { replace: true })
     }
-  }, [rows, params])
+  }, [rows, params]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const handleSave = async (form: any) => {
     if (form.id) await api.put(`/customer/${form.id}`, form)

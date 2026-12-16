@@ -9,10 +9,11 @@ import TombolPratinjau from '../../components/TombolPratinjau'
 import type { Rec } from '../../types/data'
 
 import Spinner from '../../components/Spinner'
+import { tglLokal } from '../../utils/fmt'
 export function TabRekapPenjualan() {
   const now = new Date()
   const firstOfMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`
-  const today = now.toISOString().slice(0,10)
+  const today = tglLokal(now)
 
   const [tglDari,      setTglDari]      = useState(firstOfMonth)
   const [tglKe,        setTglKe]        = useState(today)

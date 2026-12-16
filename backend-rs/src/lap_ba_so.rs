@@ -50,6 +50,8 @@ pub fn router() -> Router<AppState> {
 /// Kunci Master → Dokumen ISO (bawaan ITCI.FRM.PUH.01.12.00).
 const KUNCI_ISO: &str = "ba_stok_opname";
 const PERUSAHAAN: &str = "PT. ITCI KARTIKA UTAMA";
+/// Logo lengkap (336×130) dengan rasio aslinya, sama dengan formulir industri; dulu 280×58 sehingga gepeng.
+const LOGO: (u32, u32) = (196, 76);
 const FONT: &str = "Arial";
 const N0: &str = "#,##0;-#,##0;\"-\"";
 const N2: &str = "#,##0.00;-#,##0.00;\"-\"";
@@ -1091,7 +1093,7 @@ fn lembar_ba(wb: &mut Workbook, d: &Data, isi: &Isian, ps: &Psdh, kode_form: &st
     if !kode_form.is_empty() {
         tulis(b.ws, 0, 8, V::T(kode_form), &F::new(FONT, 9.0).rata(FormatAlign::Right))?;
     }
-    pasang_logo(b.ws, 1, 1, 280, 58, 0, 0)?;
+    pasang_logo(b.ws, 1, 1, LOGO.0, LOGO.1, 0, 0)?;
     b.r = 5;
     let judul_tahun = format!("TAHUN {y}");
     for (i, t) in ["BERITA ACARA PEMERIKSAAN STOK OPNAME", "PRODUKSI KAYU BULAT RKTPH", "PBPH PT ITCI KARTIKA UTAMA", judul_tahun.as_str()]
@@ -1896,6 +1898,7 @@ fn lembar_psdh(wb: &mut Workbook, d: &Data, ps: &Psdh) -> Result<(), XlsxError> 
     gabung(ws, 0, 0, 0, 13, V::T("PEMBAYARAN PROVISI SUMBER DAYA HUTAN (PSDH) DAN DANA REBOISASI (DR)"), &tj)?;
     gabung(ws, 1, 0, 1, 13, V::T(PERUSAHAAN), &tj)?;
     gabung(ws, 2, 0, 2, 13, V::T(&format!("TAHUN {y}")), &tj)?;
+    pasang_logo(ws, 0, 0, LOGO.0, LOGO.1, 4, 2)?;
     let c = F::new(FONT, 9.0).garis();
     let h = c.clone().rata(FormatAlign::Center).bungkus();
     let r0 = 4u32;
@@ -2028,6 +2031,7 @@ fn lembar_list(wb: &mut Workbook, d: &Data, tp: &Tpk, isi: &Isian, tba: NaiveDat
     gabung(ws, 1, 0, 1, akhir_kol, V::T(judul), &tj)?;
     gabung(ws, 2, 0, 2, akhir_kol, V::T(&tp.nama), &tj)?;
     gabung(ws, 3, 0, 3, akhir_kol, V::T(&format!("Per Tanggal 31 Desember {y}")), &tj)?;
+    pasang_logo(ws, 0, 0, LOGO.0, LOGO.1, 4, 2)?;
     let c = F::new(FONT, 8.0).garis();
     let h = c.clone().rata(FormatAlign::Center).bungkus();
     let r0 = 5u32;

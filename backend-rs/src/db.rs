@@ -551,21 +551,35 @@ mod tests {
     }
 }
 
-/// Tanggal "hari ini" menurut waktu Indonesia barat (UTC+7). Dipakai untuk tanggal bisnis
-/// (laporan harian, tahun berjalan). Jam server (`Local`) dan `CURRENT_DATE` SQL keduanya UTC.
-pub fn hari_ini_wib() -> chrono::NaiveDate {
-    (chrono::Utc::now() + chrono::TimeDelta::hours(7)).date_naive()
+/// Tanggal "hari ini" menurut WITA (UTC+8, Kalimantan Timur), sama dengan SQL
+/// `(NOW() AT TIME ZONE 'Asia/Makassar')::date`. Dipakai untuk tanggal bisnis (laporan harian,
+/// tahun berjalan, tanggal cetak). Jangan pakai `Local`/`CURRENT_DATE`: jam server HF UTC, desktop jam Windows.
+pub fn hari_ini_wita() -> chrono::NaiveDate {
+    sekarang_wita().date()
+}
+
+/// Jam dinding WITA, hanya untuk teks yang dibaca orang (tanggal cetak, nama batch, waktu sinkron).
+/// Kolom `timestamptz` diisi `NOW()` atau `Utc::now()`, bukan ini.
+pub fn sekarang_wita() -> chrono::NaiveDateTime {
+    wita(chrono::Utc::now())
+}
+
+fn wita(utc: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDateTime {
+    (utc + chrono::TimeDelta::hours(8)).naive_utc()
 }
 
 #[cfg(test)]
-mod uji_wib {
-    use super::hari_ini_wib;
+mod uji_wita {
+    use super::wita;
+    use chrono::{NaiveDate, TimeZone, Utc};
     #[test]
-    fn hari_ini_wib_tidak_mundur() {
-        // WIB = UTC+7, jadi tanggal WIB tidak pernah tertinggal dari tanggal UTC
-        let utc = chrono::Utc::now().date_naive();
-        let wib = hari_ini_wib();
-        assert!(wib == utc || wib == utc.succ_opt().unwrap());
+    fn pergantian_hari_pukul_16_utc() {
+        // 00.00 WITA = 16.00 UTC hari sebelumnya
+        let d = |y, m, h| wita(Utc.with_ymd_and_hms(y, m, 1, h, 0, 0).unwrap()).date();
+        assert_eq!(d(2026, 3, 15), NaiveDate::from_ymd_opt(2026, 3, 1).unwrap());
+        assert_eq!(d(2026, 3, 16), NaiveDate::from_ymd_opt(2026, 3, 2).unwrap());
+        // 31 Des 16.00 UTC sudah tahun baru di WITA
+        assert_eq!(wita(Utc.with_ymd_and_hms(2025, 12, 31, 16, 0, 0).unwrap()).date(), NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
     }
 }
 

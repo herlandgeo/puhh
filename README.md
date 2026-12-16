@@ -281,4 +281,4 @@ Tarif yang dipakai sistem untuk kalkulasi estimasi kewajiban:
 
 ---
 
-*SIPUHH v2 © 2026 — PT. ITCI Kartika Utama, Kutai Kartanegara*
+*PUHH © 2026 — PT. ITCI Kartika Utama, Kutai Kartanegara*

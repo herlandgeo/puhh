@@ -214,20 +214,46 @@ function IsiData({ data }: { data: unknown }) {
 }
 
 /** Pratinjau isi berkas Excel/CSV yang ditahan (backend `pratinjau_berkas`): judul kolom + baris teks. */
-function IsiBerkas({ isi }: { isi: { judul: string[]; baris: string[][]; total: number } }) {
+function IsiBerkas({ isi, cek, statusP, hasil }: { isi: { judul: string[]; baris: string[][]; total: number }; cek?: Rec | null; statusP?: string; hasil?: Rec | null }) {
+  // status per baris dari telaah unggah Pengukuran (`?uji=1`): baris Excel = urutan + 2 (judul di baris 1)
+  const galat = new Map<number, string>((cek?.detail_error || []).map((e: Rec) => [Number(e.baris), (e.error || []).join('; ')]))
+  const sudahAda = new Set<string>(cek?.id_sudah_ada || [])
+  const kolId = isi.judul.findIndex(h => /^id\s*batang$/i.test(h.trim()))
+  const masuk = statusP === 'disetujui'
+  // berkas ditolak utuh (mis. tak cocok LHC): baris bergalat ditandai, sisanya tidak diproses
+  const perBaris = !!cek && (!cek.galat || galat.size > 0)
+  const status = (i: number, r: string[]): [string, string, string?] => {
+    const g = galat.get(i + 2)
+    if (g) return ['badge-red', 'Galat', g]
+    if (kolId >= 0 && sudahAda.has(r[kolId])) return ['badge-amber', 'Sudah ada']
+    if (cek?.galat) return ['', 'Tidak diproses']
+    return masuk ? ['badge-teal', 'Masuk Pengukuran'] : ['badge-blue', 'Lolos periksa']
+  }
   return (
     <div className="space-y-1">
+      {cek && !cek.galat && (
+        <div className="font-semibold" style={{ color: cek.gagal || sudahAda.size ? 'var(--t-merah-tx)' : 'var(--t-hijau-tx2)' }}>
+          {fmtInt(cek.valid)} baris lolos periksa{cek.gagal ? ` · ${fmtInt(cek.gagal)} galat` : ''}{sudahAda.size ? ` · ${fmtInt(sudahAda.size)} ID sudah ada di Pengukuran` : ''}
+        </div>
+      )}
+      {cek?.galat && <div style={{ color: 'var(--t-merah-tx)' }}>Berkas tidak lolos periksa{galat.size ? ` (${fmtInt(galat.size)} baris bergalat)` : ''}: {typeof cek.galat === 'string' ? cek.galat : JSON.stringify(cek.galat)}</div>}
+      {masuk && hasil?.pesan && <div className="font-semibold" style={{ color: 'var(--t-hijau-tx2)' }}>{hasil.pesan}</div>}
       <div style={{ color: 'var(--c-text2)' }}>
         {isi.total} baris{isi.total > isi.baris.length ? ` — ${isi.baris.length} pertama ditampilkan` : ''}
       </div>
       <div className="max-h-72 overflow-auto border rounded" style={{ borderColor: 'var(--c-border)' }}>
         <table className="tbl">
           <thead className="sticky top-0" style={{ background: 'var(--c-surface2)' }}>
-            <tr><th>#</th>{isi.judul.map((h, i) => <th key={i}>{h}</th>)}</tr>
+            <tr><th>#</th>{perBaris && <th>Status</th>}{isi.judul.map((h, i) => <th key={i}>{h}</th>)}</tr>
           </thead>
-          <tbody>{isi.baris.map((r, i) => (
-            <tr key={i}><td>{i + 1}</td>{r.map((v, j) => <td key={j}>{v}</td>)}</tr>
-          ))}</tbody>
+          <tbody>{isi.baris.map((r, i) => {
+            const [kelas, label, ket] = perBaris ? status(i, r) : ['', '']
+            return (
+              <tr key={i}><td>{i + 1}</td>
+                {perBaris && <td title={ket}><span className={`badge whitespace-nowrap ${kelas}`}>{label}</span>{ket && <div style={{ color: 'var(--t-merah-tx)', maxWidth: 260 }}>{ket}</div>}</td>}
+                {r.map((v, j) => <td key={j}>{v}</td>)}</tr>
+            )
+          })}</tbody>
         </table>
       </div>
     </div>
@@ -346,12 +372,12 @@ function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () 
             <b>{p.ringkasan}</b>
           </div>
           <div style={{ color: 'var(--c-text2)' }}>
-            {p.berkas && <span className="inline-flex items-center gap-1"><FileUp size={12} /> {p.berkas} ({Math.round((p.ukuran || 0) / 1024)} KB)</span>}
+            {p.berkas && <span className="inline-flex items-center gap-1"><FileUp size={12} /> {p.berkas}{p.ukuran ? ` (${Math.max(1, Math.round(p.ukuran / 1024))} KB)` : ''}</span>}
           </div>
 
-          {d!.telaah && (
+          {d!.telaah && !d!.telaah.uji && !(d!.telaah.galat && p.jalur?.startsWith('/api/pengukuran')) && (
             <div>
-              <div className="font-semibold mb-1">Review tarif PSDH/DR (dihitung dari data LHP saat ini, belum disimpan)</div>
+              <div className="font-semibold mb-1">Review tarif PSDH/DR {['menunggu', 'ditinjau', 'gagal'].includes(p.status) ? '(dihitung dari data LHP saat ini, belum disimpan)' : '(keadaan saat diputus)'}</div>
               <TelaahTarif t={d!.telaah} />
             </div>
           )}
@@ -359,8 +385,11 @@ function ModalPersetujuan({ id, onClose, onBerubah }: { id: number; onClose: () 
           <div>
             <div className="font-semibold mb-1">Isi data yang diajukan</div>
             {p.badan_json != null ? <IsiData data={p.badan_json} />
-              : d!.isi_berkas ? <IsiBerkas isi={d!.isi_berkas} />
-              : p.berkas ? <div>Unggahan berkas <b>{p.berkas}</b> — isinya diproses saat disetujui (aturan unggah biasa berlaku).</div>
+              : d!.isi_berkas ? <IsiBerkas isi={d!.isi_berkas} cek={p.jalur?.startsWith('/api/pengukuran') ? d!.telaah : null} statusP={p.status} hasil={p.hasil} />
+              : p.berkas ? <div>
+                  Unggahan berkas <b>{p.berkas}</b> — {p.status === 'disetujui' ? 'isi berkasnya tidak tersimpan (diajukan sebelum fitur rincian ada).' : 'isinya diproses saat disetujui (aturan unggah biasa berlaku).'}
+                  {p.status === 'disetujui' && p.hasil?.pesan && <div className="font-semibold mt-1" style={{ color: 'var(--t-hijau-tx2)' }}>{p.hasil.pesan}</div>}
+                </div>
               : <div style={{ color: 'var(--c-text3)' }}>Tanpa isi (mis. permintaan hapus)</div>}
           </div>
 
