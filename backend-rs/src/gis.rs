@@ -696,11 +696,12 @@ async fn petak_unggah(u: AuthUser, State(s): State<AppState>, req: Request) -> H
         );
     }
 
-    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    // hapus lama + sisip baru satu transaksi: gagal di tengah → peta lama tetap utuh
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     if mode == "replace" {
         let mut p = Param::default();
         let (a, b) = (p.ikat_str(&format!("{PREFIX_PETAK}%")), p.ikat_str(LAYER_PETAK_LAMA));
-        db::jalankan(&mut c, p.kueri(&format!("DELETE FROM t_gis_layers WHERE name LIKE {a} OR name={b}"))).await?;
+        db::jalankan(&mut *tx, p.kueri(&format!("DELETE FROM t_gis_layers WHERE name LIKE {a} OR name={b}"))).await?;
     }
 
     let mut added = 0usize;
@@ -745,7 +746,7 @@ async fn petak_unggah(u: AuthUser, State(s): State<AppState>, req: Request) -> H
         let lname = format!("{PREFIX_PETAK}{fname}");
         let mut p = Param::default();
         let nm = p.ikat_str(&lname);
-        db::jalankan(&mut c, p.kueri(&format!("DELETE FROM t_gis_layers WHERE name={nm}"))).await?;
+        db::jalankan(&mut *tx, p.kueri(&format!("DELETE FROM t_gis_layers WHERE name={nm}"))).await?;
         let mut p = Param::default();
         let (vn, vg, vs, vu) = (
             p.ikat_str(&lname),
@@ -763,7 +764,7 @@ async fn petak_unggah(u: AuthUser, State(s): State<AppState>, req: Request) -> H
             p.ikat_str(&uid.to_string()),
         );
         db::jalankan(
-            &mut c,
+            &mut *tx,
             p.kueri(&format!(
                 "INSERT INTO t_gis_layers (name, geojson, style, created_by) VALUES ({vn}, {vg}, {vs}::jsonb, {vu}::int)"
             )),
@@ -778,6 +779,8 @@ async fn petak_unggah(u: AuthUser, State(s): State<AppState>, req: Request) -> H
             "blok_key": blok_key,
         }));
     }
+
+    tx.commit().await.map_err(db::galat_db)?;
 
     let mut total = 0usize;
     for row in petak_rows(&s).await? {

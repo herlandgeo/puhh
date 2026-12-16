@@ -68,12 +68,13 @@ const URUT_KELAS: &str = "CASE kelompok_diameter
 /// Penyaring panel kiri LHP, SATU untuk daftar, rekap, dan ekspor rekap. Syarat memakai penanda
 /// `{c}` untuk awalan kolom ("" atau "l."). `status_bawaan` dipakai bila `status` tak dikirim;
 /// "semua" tanpa VOID kecuali `void_ikut` (daftar memperlihatkan baris VOID).
-pub(crate) fn saring_lhp(a: &HashMap<String, String>, p: &mut Param, status_bawaan: &str, void_ikut: bool) -> Vec<String> {
+pub(crate) fn saring_lhp(a: &HashMap<String, String>, p: &mut Param, status_bawaan: &str) -> Vec<String> {
     let mut w: Vec<String> = vec![];
     let status = a.get("status").map(String::as_str).unwrap_or(status_bawaan);
     if !status.is_empty() && status != "semua" {
         w.push(format!("{{c}}status_baris={}::text::status_batang", p.ikat(Some(status.to_uppercase()))));
-    } else if !void_ikut {
+    } else {
+        // "semua" = tanpa VOID, sama di daftar, rekap, dan ekspor; VOID dilihat lewat status VOID
         w.push("{c}status_baris != 'VOID'".to_string());
     }
     let cari = arg(a, "q").trim();
@@ -125,7 +126,7 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let page = arg_int(&a, "page", 1)?.max(1);
     let per_page = arg_int(&a, "per_page", 50)?.clamp(10, 200);
     let mut p = Param::default();
-    let syarat = saring_lhp(&a, &mut p, "AKTIF", true);
+    let syarat = saring_lhp(&a, &mut p, "AKTIF");
     let sort_by = a.get("sort").map(String::as_str).filter(|c| SORT_COLS.contains(c)).unwrap_or("id_kayu");
     let arah = if a.get("dir").is_some_and(|d| d.to_lowercase() == "desc") { "DESC" } else { "ASC" };
     let urut = if sort_by == "id_kayu" {
@@ -256,7 +257,7 @@ async fn ringkas(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result
 
 async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let mut p = Param::default();
-    let syarat = saring_lhp(&a, &mut p, "semua", false);
+    let syarat = saring_lhp(&a, &mut p, "semua");
     let bentuk = |awalan: &str| where_lhp(&syarat, awalan);
     let w = bentuk("");
     let wkon = bentuk("l.");
