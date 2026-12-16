@@ -35,7 +35,7 @@ python -I -X utf8 .claude/skills/ukur-kecepatan/scripts/asap.py --rute laporan -
 python -I -X utf8 .claude/skills/ukur-kecepatan/scripts/asap.py --hitung-kueri         # lambat: ±1 dtk/rute
 ```
 
-Skrip membaca semua `.route("…", get(…))` di `backend-rs/src` (tanpa `{id}`; rute layanan luar/berefek samping dilewati), membuat token superadmin dari DB uji, menambahkan `tahun`/`bulan` data LHP terakhir, lalu mencetak rute paling lambat, ringkasan status, JSON besar tanpa gzip, galat 5xx, dan (dengan `--banding`) rute yang isinya berbeda. Keluar 1 bila ada 5xx. Ia menolak jalan bila token ditolak (server tidak membaca DB uji/kunci lokal). `-X utf8` wajib: konsol Windows cp1252 gagal mencetak `→`/`≥`.
+Skrip membaca semua `.route("…", get(…))` di `backend-rs/src` (tanpa `{id}`; rute layanan luar/berefek samping dilewati), membuat token superadmin dari DB uji, menambahkan `tahun`/`bulan` data LHP terakhir (`bulan` = `YYYY-MM` untuk daftar `/api/lhp`, `/api/bucking`, `/api/penjualan`, `/api/stapel-meter`, sama dengan isian bulan di layar; angka untuk rute lain — `BULAN_YM` di skrip), lalu mencetak rute paling lambat, ringkasan status, JSON besar tanpa gzip, galat 5xx, dan (dengan `--banding`) rute yang isinya berbeda. Keluar 1 bila ada 5xx. Ia menolak jalan bila token ditolak (server tidak membaca DB uji/kunci lokal). `-X utf8` wajib: konsol Windows cp1252 gagal mencetak `→`/`≥`.
 
 Membaca hasil:
 - **Waktu di DB uji lokal tidak mewakili produksi** (Supabase 0,5–2,5 dtk per perjalanan). Yang bermakna: `--hitung-kueri` (transaksi per permintaan; target 1–2 per layar) dan perbandingan relatif antar-versi. Angka kueri bisa berisik bila PM2/peramban lain sedang memakai DB uji.
