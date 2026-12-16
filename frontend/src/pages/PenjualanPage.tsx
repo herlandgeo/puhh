@@ -1036,38 +1036,19 @@ function UploadSKSHHKModal({ onClose, onSaved }: { onClose: (...args: any[]) => 
 // ══════════════════════════════════════════════════════════
 // REKAP PENJUALAN
 // ══════════════════════════════════════════════════════════
-function RekapPenjualan() {
+// Rekapitulasi memakai penyaring panel kiri yang SAMA dengan tab Data.
+function RekapPenjualan({ saring }: { saring: Rec }) {
   const [rekap,    setRekap]    = useState<Rec | null>(null)
   const [loading,  setLoading]  = useState(true)
-  const [filters,  setFilters]  = useState({ tgl_dari:'', tgl_ke:'', pembeli:'', bulan:'' })
+  const kunci = JSON.stringify(saring)
 
-  const load = async (f=filters) => {
+  React.useEffect(() => {
     setLoading(true)
-    try {
-      const { data } = await api.get('/penjualan/rekap', { params: f })
-      setRekap(data)
-    } catch {} finally { setLoading(false) }
-  }
-
-  const kosongRekap = { tgl_dari:'', tgl_ke:'', pembeli:'', bulan:'' }
-  React.useEffect(() => { load(filters) }, [filters])  // eslint-disable-line react-hooks/exhaustive-deps
-  const aktifRekap = [filters.bulan, filters.tgl_dari || filters.tgl_ke, filters.pembeli].filter(Boolean).length
-  usePanelSamping(
-    <>
-      <GrupPanel label="Periode" aktif={(filters.bulan || filters.tgl_dari || filters.tgl_ke) ? 1 : 0}>
-        <label className="pf-medan">
-          <span className="pf-label">Bulan</span>
-          <input className="input" type="month" value={filters.bulan}
-            onChange={e => setFilters(f => ({ ...f, bulan: e.target.value }))}/>
-        </label>
-        <RentangTanggal dari={filters.tgl_dari} sampai={filters.tgl_ke}
-          onDari={v => setFilters(f => ({ ...f, tgl_dari: v }))} onSampai={v => setFilters(f => ({ ...f, tgl_ke: v }))} />
-      </GrupPanel>
-      <GrupPanel label="Pembeli" aktif={filters.pembeli ? 1 : 0}>
-        <KotakCari value={filters.pembeli} onCari={v => setFilters(f => ({ ...f, pembeli: v }))} placeholder="Semua pembeli" />
-      </GrupPanel>
-      <TombolBersihkan aktif={aktifRekap} onClick={() => setFilters(kosongRekap)} />
-    </>, [filters])
+    api.get('/penjualan/rekap', { params: saring })
+      .then(r => setRekap(r.data))
+      .catch(() => {})
+      .finally(() => setLoading(false))
+  }, [kunci])  // eslint-disable-line react-hooks/exhaustive-deps -- saring berubah tiap render; kuncinya yang dipantau
 
   const TH = ({title}: { title: ReactNode }) => (
     <div className="px-4 py-3 font-display font-bold text-sm"
@@ -1860,6 +1841,7 @@ export default function PenjualanPage() {
   const [perPage, setPerPage]         = useState(50)
   const [loading, setLoading]         = useState(true)
   const [stats,   setStats]           = useState<Rec | null>(null)
+  const [opsiSaring, setOpsiSaring]   = useState<Rec | null>(null)  // daftar pembeli/tujuan, dari ringkasan tanpa penyaring
   const [filter,  setFilter]          = useState({q:'',tgl_dari:'',tgl_ke:'',pembeli:'',tujuan:'',sort:'tanggal_skshhk',dir:'desc'})
   const [modal,   setModal]           = useState<Rec | 'tambah' | 'upload' | null>(null) // null | 'tambah' | 'upload' | {skshhk: no}
   const [initialIds, setInitialIds]   = useState('')
@@ -1901,9 +1883,16 @@ export default function PenjualanPage() {
     } catch {} finally { if (ke === urutMuat.current) setLoading(false) }
   }, [filter, perPage])
 
-  const muatStats = () => { api.get('/penjualan/stats').then(r=>setStats(r.data)).catch(()=>{}) }
+  // ringkasan/KPI ikut penyaring panel kiri; urutan tabel tidak memengaruhi angka
+  const { sort: _s, dir: _d, ...saringStats } = filter
+  const kunciStats = JSON.stringify(saringStats)
+  const muatStats = () => {
+    const tanpaSaring = !Object.values(saringStats).some(Boolean)
+    api.get('/penjualan/stats', { params: saringStats })
+      .then(r => { setStats(r.data); if (tanpaSaring) setOpsiSaring(r.data) }).catch(()=>{})
+  }
+  useEffect(() => { muatStats() }, [kunciStats]) // eslint-disable-line react-hooks/exhaustive-deps -- saringStats berubah tiap render; kuncinya yang dipantau
   useEffect(() => {
-    muatStats()
     // Cek apakah ada ID dari halaman QR
     const qrIds = sessionStorage.getItem('sipuhh_qr_ids')
     if (qrIds) {
@@ -1917,8 +1906,8 @@ export default function PenjualanPage() {
   useEffect(() => { load(1) }, [load])
 
   // Penyaring menetap di panel kiri supaya tabel memakai seluruh lebar layar.
-  // panel hanya untuk tab Data: tab rekap & stapel punya penyaringnya sendiri
-  usePanelSamping(tab === 'data' ? (
+  // panel untuk tab Data & Rekapitulasi (penyaring yang sama); tab lain punya penyaringnya sendiri
+  usePanelSamping(tab === 'data' || tab === 'rekap' ? (
     <>
       <GrupPanel label="Pencarian" aktif={filter.q ? 1 : 0}>
         <KotakCari value={filter.q} onCari={v => setFilter(f => ({ ...f, q: v }))} placeholder="ID batang, SKSHHK, pembeli…" />
@@ -1932,14 +1921,14 @@ export default function PenjualanPage() {
       <GrupPanel label="Pembeli & tujuan" aktif={[filter.pembeli, filter.tujuan].filter(Boolean).length}>
         <PilihSaring label="Pembeli" semua="Semua pembeli" value={filter.pembeli}
           onChange={v => setFilter(f => ({ ...f, pembeli: v }))}
-          opsi={(stats?.per_pembeli || []).map((x: Rec) => String(x.pembeli))} />
+          opsi={(opsiSaring?.per_pembeli || []).map((x: Rec) => String(x.pembeli))} />
         <label className="pf-medan">
           <span className="pf-label">Tujuan</span>
           <input className="input" list="daftar-tujuan-skshhk" placeholder="Semua tujuan"
             value={filter.tujuan} onChange={e => setFilter(f => ({ ...f, tujuan: e.target.value }))} />
         </label>
         <datalist id="daftar-tujuan-skshhk">
-          {(stats?.per_tujuan || []).map((t: Rec) => (
+          {(opsiSaring?.per_tujuan || []).map((t: Rec) => (
             <option key={t.tujuan} value={t.tujuan}>{`${t.batang} batang · ${t.volume} m³`}</option>
           ))}
         </datalist>
@@ -2083,7 +2072,7 @@ export default function PenjualanPage() {
           rincian: [rincianBV(stats?.per_pembeli, 'pembeli', 'Pembeli', { batas: 6 })] },
       ]} />}
 
-      {tab === 'rekap'        && <RekapPenjualan />}
+      {tab === 'rekap'        && <RekapPenjualan saring={saringStats} />}
       {tab === 'rekap_skshhk' && <RekapSKSHHK />}
       {tab === 'stapel_jual'  && <PenjualanStapelPanel canEdit={hasRole('operator')} />}
       {tab === 'data' && <>

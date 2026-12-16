@@ -506,34 +506,8 @@ fn label_kelas(lo: u32) -> String {
 }
 
 async fn rekap_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    let (no_lhp_f, blok, bulan) = (arg(&a, "no_lhp"), arg(&a, "blok"), arg(&a, "bulan"));
-    let (tgl_dari, tgl_sampai) = (arg(&a, "tgl_dari"), arg(&a, "tgl_sampai"));
-    let status = a.get("status").map(String::as_str).unwrap_or("semua");
-
-    let bangun = |p: &mut Param| -> String {
-        let mut w = vec!["1=1".to_string()];
-        if !status.is_empty() && status != "semua" {
-            w.push(format!("status_baris = {}::text::status_batang", p.ikat_str(&status.to_uppercase())));
-        } else {
-            w.push("status_baris != 'VOID'".to_string());
-        }
-        if !no_lhp_f.is_empty() {
-            w.push(format!("no_lhp = {}", p.ikat_str(no_lhp_f)));
-        }
-        if !blok.is_empty() {
-            w.push(format!("kode_blok = {}", p.ikat_str(blok)));
-        }
-        if !bulan.is_empty() {
-            w.push(format!("TO_CHAR(tanggal_lhp,'YYYY-MM') = {}", p.ikat_str(bulan)));
-        }
-        if !tgl_dari.is_empty() {
-            w.push(format!("tanggal_lhp >= {}::date", p.ikat_str(tgl_dari)));
-        }
-        if !tgl_sampai.is_empty() {
-            w.push(format!("tanggal_lhp <= {}::date", p.ikat_str(tgl_sampai)));
-        }
-        w.join(" AND ")
-    };
+    // penyaring sama dengan layar daftar & rekap LHP
+    let bangun = |p: &mut Param| -> String { crate::lhp::where_lhp(&crate::lhp::saring_lhp(&a, p, "semua", false), "") };
     // batas kelas = diameter.rs (<= 19, <= 29, …): 19,5 cm = 20-29 seperti LMKB/PSDH; < 10 cm masuk 10-19
     let kelas = |lo: u32, nama: &str| -> String {
         let cond = format!("{} = '{}'", crate::diameter::sql_kelas_expr("diameter_rata_cm"), label_kelas(lo));
@@ -600,11 +574,14 @@ async fn rekap_daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> H
     let kasie_jabatan = jb(&kasie, "Kasie. PUHH & PHH");
 
     let mut bagian: Vec<String> = Vec::new();
-    for (v, k) in [(tgl_dari, "Dari"), (tgl_sampai, "Sampai"), (bulan, "Bulan"), (blok, "Blok"), (no_lhp_f, "No. LHP")] {
+    for (kunci, k) in [("tgl_dari", "Dari"), ("tgl_sampai", "Sampai"), ("bulan", "Bulan"), ("blok", "Blok"), ("no_lhp", "No. LHP"),
+                       ("q", "Cari"), ("kelompok", "Kelompok"), ("sortimen", "Sortimen"), ("kelompok_diameter", "Kelas diameter")] {
+        let v = arg(&a, kunci).trim();
         if !v.is_empty() {
             bagian.push(format!("{k}: {v}"));
         }
     }
+    let status = a.get("status").map(String::as_str).unwrap_or("semua");
     if !status.is_empty() && status != "semua" {
         bagian.push(format!("Status: {}", status.to_uppercase()));
     }

@@ -52,6 +52,7 @@ export default function PenarikanPage() {
 
   const [rows,           setRows]           = useState<PenarikanRow[]>([])
   const [total,          setTotal]          = useState(0)
+  const [totalPohonSrv,  setTotalPohonSrv]  = useState<number | null>(null)  // seluruh hasil penyaring, dari server
   const [loading,        setLoading]        = useState(false)
   const [blokList,       setBlokList]       = useState<Rec[]>([])
   const [petakList,      setPetakList]      = useState<string[]>([])
@@ -119,6 +120,7 @@ export default function PenarikanPage() {
       })
       setRows(data.data || [])
       setTotal(data.total || 0)
+      setTotalPohonSrv((data as Rec).total_pohon ?? null)
     } catch (e) {
       toast.error('Gagal memuat data penarikan')
     } finally {
@@ -129,7 +131,7 @@ export default function PenarikanPage() {
   useEffect(() => { load() }, [load])
 
   // ── Summary totals ─────────────────────────────────────────────────
-  const totalPohon = rows.reduce((a, r) => a + (r.jumlah_pohon || 0), 0)
+  const totalPohon = totalPohonSrv ?? rows.reduce((a, r) => a + (r.jumlah_pohon || 0), 0)
 
   // ── Delete ─────────────────────────────────────────────────────────
   const handleDelete = async (r: any) => {

@@ -63,41 +63,48 @@ fn angka_num(r: &Baris, k: &str) -> f64 {
     }
 }
 
+/// Penyaring panel kiri Penjualan, SATU untuk daftar, rekap, dan statistik (kolom beralias `p`).
+pub(crate) fn saring_penjualan(a: &std::collections::HashMap<String, String>, p: &mut Param) -> String {
+    let mut w = vec!["1=1".to_string()];
+    let search = arg(a, "q").trim();
+    if !search.is_empty() {
+        let like = p.ikat_str(&format!("%{search}%"));
+        w.push(format!("(p.id_kayu ILIKE {like} OR p.no_skshhk ILIKE {like} OR p.pembeli ILIKE {like})"));
+    }
+    let pembeli = arg(a, "pembeli");
+    if !pembeli.is_empty() {
+        w.push(format!("p.pembeli ILIKE {}", p.ikat_str(&format!("%{pembeli}%"))));
+    }
+    let tujuan = arg(a, "tujuan");
+    if !tujuan.is_empty() {
+        w.push(filter_tujuan(p, tujuan));
+    }
+    let skshhk = arg(a, "skshhk");
+    if !skshhk.is_empty() {
+        w.push(format!("p.no_skshhk ILIKE {}", p.ikat_str(&format!("%{skshhk}%"))));
+    }
+    if !arg(a, "tgl_dari").is_empty() {
+        w.push(format!("p.tanggal_skshhk>={}::date", p.ikat_str(arg(a, "tgl_dari"))));
+    }
+    if !arg(a, "tgl_ke").is_empty() {
+        w.push(format!("p.tanggal_skshhk<={}::date", p.ikat_str(arg(a, "tgl_ke"))));
+    }
+    if !arg(a, "bulan").is_empty() {
+        w.push(format!("TO_CHAR(p.tanggal_skshhk,'YYYY-MM')={}", p.ikat_str(arg(a, "bulan"))));
+    }
+    w.join(" AND ")
+}
+
 // ── daftar ──────────────────────────────────────────────────
 
 async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let page = arg_int(&a, "page", 1)?.max(1);
     let per_page = arg_int(&a, "per_page", 50)?.max(10).min(200);
-    let search = arg(&a, "q").trim();
-    let (pembeli, tujuan, skshhk) = (arg(&a, "pembeli"), arg(&a, "tujuan"), arg(&a, "skshhk"));
-    let (tgl_dari, tgl_ke) = (arg(&a, "tgl_dari"), arg(&a, "tgl_ke"));
     let sort_ok = ["id", "id_kayu", "no_skshhk", "tanggal_skshhk", "pembeli", "volume_jual", "created_at"];
     let sort_by = a.get("sort").map(String::as_str).filter(|x| sort_ok.contains(x)).unwrap_or("tanggal_skshhk");
     let sort_dir = if a.get("dir").map(|d| d.to_lowercase()).unwrap_or_else(|| "desc".into()) == "desc" { "DESC" } else { "ASC" };
 
-    let bangun = |p: &mut Param| -> String {
-        let mut w = vec!["1=1".to_string()];
-        if !search.is_empty() {
-            let like = p.ikat_str(&format!("%{search}%"));
-            w.push(format!("(p.id_kayu ILIKE {like} OR p.no_skshhk ILIKE {like} OR p.pembeli ILIKE {like})"));
-        }
-        if !pembeli.is_empty() {
-            w.push(format!("p.pembeli ILIKE {}", p.ikat_str(&format!("%{pembeli}%"))));
-        }
-        if !tujuan.is_empty() {
-            w.push(filter_tujuan(p, tujuan));
-        }
-        if !skshhk.is_empty() {
-            w.push(format!("p.no_skshhk ILIKE {}", p.ikat_str(&format!("%{skshhk}%"))));
-        }
-        if !tgl_dari.is_empty() {
-            w.push(format!("p.tanggal_skshhk>={}::date", p.ikat_str(tgl_dari)));
-        }
-        if !tgl_ke.is_empty() {
-            w.push(format!("p.tanggal_skshhk<={}::date", p.ikat_str(tgl_ke)));
-        }
-        w.join(" AND ")
-    };
+    let bangun = |p: &mut Param| -> String { saring_penjualan(&a, p) };
     let mut p = Param::default();
     let w = bangun(&mut p);
     let total = baris1(&s, &p, &format!("SELECT COUNT(*) AS n FROM t_penjualan p WHERE {w}"))
@@ -129,47 +136,61 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     )
 }
 
-async fn statistik(_u: AuthUser, State(s): State<AppState>) -> Hasil {
-    let kosong = Param::default();
+async fn statistik(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    // ringkasan ikut penyaring panel kiri (sama dengan daftar)
+    let mut kosong = Param::default();
+    let w = saring_penjualan(&a, &mut kosong);
     let ringkas = baris1(
         &s,
         &kosong,
-        "SELECT COUNT(*) AS total_transaksi, COUNT(DISTINCT no_skshhk) AS total_skshhk, COUNT(DISTINCT pembeli) AS total_pembeli,
-                ROUND(SUM(volume_jual)::numeric, 2) AS total_volume, ROUND(AVG(volume_jual)::numeric, 2) AS rata_volume
-         FROM t_penjualan",
+        &format!(
+            "SELECT COUNT(*) AS total_transaksi, COUNT(DISTINCT p.no_skshhk) AS total_skshhk, COUNT(DISTINCT p.pembeli) AS total_pembeli,
+                    ROUND(SUM(p.volume_jual)::numeric, 2) AS total_volume, ROUND(AVG(p.volume_jual)::numeric, 2) AS rata_volume
+             FROM t_penjualan p WHERE {w}"
+        ),
     )
     .await?;
     let per_pembeli = baris(
         &s,
         &kosong,
-        "SELECT p.pembeli, COUNT(*) AS batang, ROUND(SUM(p.volume_jual)::numeric, 2)::float AS volume,
-                COUNT(*) FILTER(WHERE l.kelompok_jenis='Meranti') AS meranti_batang,
-                ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE l.kelompok_jenis='Meranti'),0)::numeric, 2)::float AS meranti_volume,
-                COUNT(*) FILTER(WHERE l.kelompok_jenis='RC') AS rc_batang,
-                ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE l.kelompok_jenis='RC'),0)::numeric, 2)::float AS rc_volume
-         FROM t_penjualan p LEFT JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu GROUP BY p.pembeli ORDER BY volume DESC",
+        &format!(
+            "SELECT p.pembeli, COUNT(*) AS batang, ROUND(SUM(p.volume_jual)::numeric, 2)::float AS volume,
+                    COUNT(*) FILTER(WHERE l.kelompok_jenis='Meranti') AS meranti_batang,
+                    ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE l.kelompok_jenis='Meranti'),0)::numeric, 2)::float AS meranti_volume,
+                    COUNT(*) FILTER(WHERE l.kelompok_jenis='RC') AS rc_batang,
+                    ROUND(COALESCE(SUM(p.volume_jual) FILTER(WHERE l.kelompok_jenis='RC'),0)::numeric, 2)::float AS rc_volume
+             FROM t_penjualan p LEFT JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu WHERE {w} GROUP BY p.pembeli ORDER BY volume DESC"
+        ),
     )
     .await?;
     let per_bulan = baris(
         &s,
         &kosong,
-        "SELECT TO_CHAR(tanggal_skshhk,'YYYY-MM') AS bulan, COUNT(*) AS batang, ROUND(SUM(volume_jual)::numeric, 2) AS volume,
-                COUNT(DISTINCT no_skshhk) AS skshhk
-         FROM t_penjualan WHERE tanggal_skshhk IS NOT NULL GROUP BY TO_CHAR(tanggal_skshhk,'YYYY-MM') ORDER BY bulan DESC LIMIT 18",
+        &format!(
+            "SELECT TO_CHAR(p.tanggal_skshhk,'YYYY-MM') AS bulan, COUNT(*) AS batang, ROUND(SUM(p.volume_jual)::numeric, 2) AS volume,
+                    COUNT(DISTINCT p.no_skshhk) AS skshhk
+             FROM t_penjualan p WHERE {w} AND p.tanggal_skshhk IS NOT NULL
+             GROUP BY TO_CHAR(p.tanggal_skshhk,'YYYY-MM') ORDER BY bulan DESC LIMIT 18"
+        ),
     )
     .await?;
     let per_jenis = baris(
         &s,
         &kosong,
-        "SELECT l.jenis, l.kelompok_jenis, COUNT(*) AS batang, ROUND(SUM(p.volume_jual)::numeric, 2) AS volume
-         FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu GROUP BY l.jenis,l.kelompok_jenis ORDER BY volume DESC LIMIT 20",
+        &format!(
+            "SELECT l.jenis, l.kelompok_jenis, COUNT(*) AS batang, ROUND(SUM(p.volume_jual)::numeric, 2) AS volume
+             FROM t_penjualan p JOIN t_lhp_batang l ON l.id_kayu=p.id_kayu WHERE {w}
+             GROUP BY l.jenis,l.kelompok_jenis ORDER BY volume DESC LIMIT 20"
+        ),
     )
     .await?;
     let per_tujuan = baris(
         &s,
         &kosong,
-        "SELECT tujuan_skshhk AS tujuan, COUNT(*) AS batang, ROUND(SUM(volume_jual)::numeric, 2)::float AS volume
-         FROM t_penjualan WHERE COALESCE(TRIM(tujuan_skshhk),'') <> '' GROUP BY 1 ORDER BY 1",
+        &format!(
+            "SELECT p.tujuan_skshhk AS tujuan, COUNT(*) AS batang, ROUND(SUM(p.volume_jual)::numeric, 2)::float AS volume
+             FROM t_penjualan p WHERE {w} AND COALESCE(TRIM(p.tujuan_skshhk),'') <> '' GROUP BY 1 ORDER BY 1"
+        ),
     )
     .await?;
     jawab(
@@ -544,26 +565,8 @@ async fn detail(_u: AuthUser, State(s): State<AppState>, Path(id): Path<i32>) ->
 // ── rekap ───────────────────────────────────────────────────
 
 async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    let (tgl_dari, tgl_ke, pembeli, tujuan, bulan) =
-        (arg(&a, "tgl_dari"), arg(&a, "tgl_ke"), arg(&a, "pembeli"), arg(&a, "tujuan"), arg(&a, "bulan"));
     let mut p = Param::default();
-    let mut w = vec!["1=1".to_string()];
-    if !tgl_dari.is_empty() {
-        w.push(format!("p.tanggal_skshhk>={}::date", p.ikat_str(tgl_dari)));
-    }
-    if !tgl_ke.is_empty() {
-        w.push(format!("p.tanggal_skshhk<={}::date", p.ikat_str(tgl_ke)));
-    }
-    if !pembeli.is_empty() {
-        w.push(format!("p.pembeli ILIKE {}", p.ikat_str(&format!("%{pembeli}%"))));
-    }
-    if !tujuan.is_empty() {
-        w.push(filter_tujuan(&mut p, tujuan));
-    }
-    if !bulan.is_empty() {
-        w.push(format!("TO_CHAR(p.tanggal_skshhk,'YYYY-MM')={}", p.ikat_str(bulan)));
-    }
-    let w = w.join(" AND ");
+    let w = saring_penjualan(&a, &mut p);
     let kj = "COALESCE(lb.kelompok_jenis,l.kelompok_jenis)";
     let dm = "COALESCE(lb.diameter_rata_cm, l.diameter_rata_cm)";
     let ringkas = baris1(
@@ -584,12 +587,12 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         &p,
         &format!(
             "SELECT {kj} AS kelompok_jenis,
-                    CASE WHEN {dm} < 20 THEN '10-19 cm' WHEN {dm} < 30 THEN '20-29 cm' WHEN {dm} < 40 THEN '30-39 cm'
-                         WHEN {dm} < 50 THEN '40-49 cm' WHEN {dm} < 60 THEN '50-59 cm' ELSE '60 cm Up' END AS kel_diam,
-                    CASE WHEN {dm} < 20 THEN 1 WHEN {dm} < 30 THEN 2 WHEN {dm} < 40 THEN 3 WHEN {dm} < 50 THEN 4
-                         WHEN {dm} < 60 THEN 5 ELSE 6 END AS urut_diam,
+                    {kelas} AS kel_diam,
+                    {urut} AS urut_diam,
                     COUNT(*) AS batang, ROUND(COALESCE(SUM(p.volume_jual),0)::numeric, 2) AS volume
-             {GABUNG_LHP} WHERE {w} GROUP BY {kj}, kel_diam, urut_diam ORDER BY {kj}, urut_diam"
+             {GABUNG_LHP} WHERE {w} GROUP BY {kj}, kel_diam, urut_diam ORDER BY {kj}, urut_diam",
+            kelas = crate::diameter::sql_kelas_expr(dm),
+            urut = crate::diameter::sql_urut_kelas(dm),
         ),
     )
     .await?;

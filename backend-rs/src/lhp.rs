@@ -65,46 +65,67 @@ const URUT_KELAS: &str = "CASE kelompok_diameter
 
 // ── daftar ─────────────────────────────────────────────────
 
+/// Penyaring panel kiri LHP, SATU untuk daftar, rekap, dan ekspor rekap. Syarat memakai penanda
+/// `{c}` untuk awalan kolom ("" atau "l."). `status_bawaan` dipakai bila `status` tak dikirim;
+/// "semua" tanpa VOID kecuali `void_ikut` (daftar memperlihatkan baris VOID).
+pub(crate) fn saring_lhp(a: &HashMap<String, String>, p: &mut Param, status_bawaan: &str, void_ikut: bool) -> Vec<String> {
+    let mut w: Vec<String> = vec![];
+    let status = a.get("status").map(String::as_str).unwrap_or(status_bawaan);
+    if !status.is_empty() && status != "semua" {
+        w.push(format!("{{c}}status_baris={}::text::status_batang", p.ikat(Some(status.to_uppercase()))));
+    } else if !void_ikut {
+        w.push("{c}status_baris != 'VOID'".to_string());
+    }
+    let cari = arg(a, "q").trim();
+    if !cari.is_empty() {
+        let n = p.ikat(Some(format!("%{cari}%")));
+        // sesuai petunjuk kotak cari: ID batang, barcode, No. LHP (+ jenis, petak)
+        w.push(format!("({{c}}id_kayu ILIKE {n} OR {{c}}id_barcode ILIKE {n} OR {{c}}no_lhp ILIKE {n} OR {{c}}jenis ILIKE {n} OR {{c}}petak ILIKE {n})"));
+    }
+    if !arg(a, "no_lhp").is_empty() {
+        w.push(format!("{{c}}no_lhp={}", p.ikat_str(arg(a, "no_lhp"))));
+    }
+    if !arg(a, "blok").is_empty() {
+        w.push(format!("{{c}}kode_blok={}", p.ikat_str(arg(a, "blok"))));
+    }
+    if !arg(a, "jenis").is_empty() {
+        w.push(format!("{{c}}jenis ILIKE {}", p.ikat(Some(format!("%{}%", arg(a, "jenis"))))));
+    }
+    if !arg(a, "kelompok").is_empty() {
+        w.push(format!("{{c}}kelompok_jenis={}", p.ikat_str(arg(a, "kelompok"))));
+    }
+    let kel = kelas_terpilih(arg(a, "kelompok_diameter"));
+    if !kel.is_empty() {
+        // kelas diderive dari diameter asli (kolom tersimpan bisa basi)
+        let ph: Vec<String> = kel.iter().map(|k| p.ikat_str(k)).collect();
+        w.push(format!("({}) IN ({})", sql_kelas_expr("{c}diameter_rata_cm"), ph.join(",")));
+    }
+    if !arg(a, "sortimen").is_empty() {
+        // dari diameter, bukan kolom sortimen (data lama tersimpan 'KB' semua)
+        w.push(format!("({})={}", crate::diameter::sql_sortimen_expr("{c}diameter_rata_cm"), p.ikat_str(arg(a, "sortimen"))));
+    }
+    if !arg(a, "bulan").is_empty() {
+        w.push(format!("TO_CHAR({{c}}tanggal_lhp,'YYYY-MM')={}", p.ikat_str(arg(a, "bulan"))));
+    }
+    if !arg(a, "tgl_dari").is_empty() {
+        w.push(format!("{{c}}tanggal_lhp>={}::date", p.ikat_str(arg(a, "tgl_dari"))));
+    }
+    if !arg(a, "tgl_sampai").is_empty() {
+        w.push(format!("{{c}}tanggal_lhp<={}::date", p.ikat_str(arg(a, "tgl_sampai"))));
+    }
+    w
+}
+
+/// Gabung syarat `saring_lhp` dengan awalan kolom.
+pub(crate) fn where_lhp(syarat: &[String], awalan: &str) -> String {
+    std::iter::once("1=1".to_string()).chain(syarat.iter().map(|x| x.replace("{c}", awalan))).collect::<Vec<_>>().join(" AND ")
+}
+
 async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let page = arg_int(&a, "page", 1)?.max(1);
     let per_page = arg_int(&a, "per_page", 50)?.clamp(10, 200);
     let mut p = Param::default();
-    let mut w = vec!["1=1".to_string()];
-    let cari = arg(&a, "q").trim();
-    if !cari.is_empty() {
-        let n = p.ikat(Some(format!("%{cari}%")));
-        // sesuai petunjuk kotak cari: ID batang, barcode, No. LHP (+ jenis, petak)
-        w.push(format!("(id_kayu ILIKE {n} OR id_barcode ILIKE {n} OR no_lhp ILIKE {n} OR jenis ILIKE {n} OR petak ILIKE {n})"));
-    }
-    if !arg(&a, "blok").is_empty() {
-        w.push(format!("kode_blok={}", p.ikat_str(arg(&a, "blok"))));
-    }
-    if !arg(&a, "jenis").is_empty() {
-        w.push(format!("jenis ILIKE {}", p.ikat(Some(format!("%{}%", arg(&a, "jenis"))))));
-    }
-    if !arg(&a, "kelompok").is_empty() {
-        w.push(format!("kelompok_jenis={}", p.ikat_str(arg(&a, "kelompok"))));
-    }
-    let kel = kelas_terpilih(arg(&a, "kelompok_diameter"));
-    if !kel.is_empty() {
-        // kelas diderive dari diameter asli (kolom tersimpan bisa basi)
-        let ph: Vec<String> = kel.iter().map(|k| p.ikat_str(k)).collect();
-        w.push(format!("({}) IN ({})", sql_kelas_expr("diameter_rata_cm"), ph.join(",")));
-    }
-    if !arg(&a, "sortimen").is_empty() {
-        // dari diameter, bukan kolom sortimen (data lama tersimpan 'KB' semua)
-        w.push(format!("({})={}", crate::diameter::sql_sortimen_expr("diameter_rata_cm"), p.ikat_str(arg(&a, "sortimen"))));
-    }
-    let status = a.get("status").map(String::as_str).unwrap_or("AKTIF");
-    if !status.is_empty() && status != "semua" {
-        w.push(format!("status_baris={}::text::status_batang", p.ikat(Some(status.to_uppercase()))));
-    }
-    if !arg(&a, "tgl_dari").is_empty() {
-        w.push(format!("tanggal_lhp>={}::date", p.ikat_str(arg(&a, "tgl_dari"))));
-    }
-    if !arg(&a, "tgl_sampai").is_empty() {
-        w.push(format!("tanggal_lhp<={}::date", p.ikat_str(arg(&a, "tgl_sampai"))));
-    }
+    let syarat = saring_lhp(&a, &mut p, "AKTIF", true);
     let sort_by = a.get("sort").map(String::as_str).filter(|c| SORT_COLS.contains(c)).unwrap_or("id_kayu");
     let arah = if a.get("dir").is_some_and(|d| d.to_lowercase() == "desc") { "DESC" } else { "ASC" };
     let urut = if sort_by == "id_kayu" {
@@ -112,7 +133,7 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     } else {
         format!("{sort_by} {arah}")
     };
-    let wstr = w.join(" AND ");
+    let wstr = where_lhp(&syarat, "");
     let sql_n = format!("SELECT COUNT(*) AS n FROM t_lhp_batang WHERE {wstr}");
     let mut p2 = Param(p.0.clone());
     let n_lim = p2.ikat(Some(per_page.to_string()));
@@ -235,31 +256,8 @@ async fn ringkas(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result
 
 async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let mut p = Param::default();
-    // setiap syarat ditulis sekali dengan penanda `{c}` untuk awalan kolom ("" atau "l.")
-    let mut syarat: Vec<String> = vec![];
-    let status = a.get("status").map(String::as_str).unwrap_or("semua");
-    if !status.is_empty() && status != "semua" {
-        let n = p.ikat(Some(status.to_uppercase()));
-        syarat.push(format!("{{c}}status_baris = {n}::text::status_batang"));
-    } else {
-        syarat.push("{c}status_baris != 'VOID'".to_string());
-    }
-    if !arg(&a, "no_lhp").is_empty() {
-        syarat.push(format!("{{c}}no_lhp = {}", p.ikat_str(arg(&a, "no_lhp"))));
-    }
-    if !arg(&a, "blok").is_empty() {
-        syarat.push(format!("{{c}}kode_blok = {}", p.ikat_str(arg(&a, "blok"))));
-    }
-    if !arg(&a, "bulan").is_empty() {
-        syarat.push(format!("TO_CHAR({{c}}tanggal_lhp,'YYYY-MM') = {}", p.ikat_str(arg(&a, "bulan"))));
-    }
-    if !arg(&a, "tgl_dari").is_empty() {
-        syarat.push(format!("{{c}}tanggal_lhp >= {}::date", p.ikat_str(arg(&a, "tgl_dari"))));
-    }
-    if !arg(&a, "tgl_sampai").is_empty() {
-        syarat.push(format!("{{c}}tanggal_lhp <= {}::date", p.ikat_str(arg(&a, "tgl_sampai"))));
-    }
-    let bentuk = |awalan: &str| format!("1=1 AND {}", syarat.iter().map(|x| x.replace("{c}", awalan)).collect::<Vec<_>>().join(" AND "));
+    let syarat = saring_lhp(&a, &mut p, "semua", false);
+    let bentuk = |awalan: &str| where_lhp(&syarat, awalan);
     let w = bentuk("");
     let wkon = bentuk("l.");
 

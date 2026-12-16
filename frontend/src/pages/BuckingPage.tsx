@@ -432,20 +432,18 @@ function ModalUploadBucking({ onClose, onSuccess }: { onClose: (...args: any[]) 
 // ══════════════════════════════════════════════════════════
 // PANEL REKAPITULASI
 // ══════════════════════════════════════════════════════════
-function RekapBucking() {
+// Rekapitulasi memakai penyaring panel kiri yang SAMA dengan tab Data.
+function RekapBucking({ filters }: { filters: Rec }) {
   const [rekap,   setRekap]   = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
-  const [filters, setFilters] = useState({ bulan:'', tgl_dari:'', tgl_sampai:'' })
 
-  const load = async (f = filters) => {
+  useEffect(() => {
     setLoading(true)
-    try {
-      const { data } = await api.get('/bucking/rekap', { params: f })
-      setRekap(data)
-    } catch {} finally { setLoading(false) }
-  }
-
-  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
+    api.get('/bucking/rekap', { params: filters })
+      .then(r => setRekap(r.data))
+      .catch(() => {})
+      .finally(() => setLoading(false))
+  }, [filters])
 
   if (loading) return (
     <div className="card p-8 text-center">
@@ -464,34 +462,6 @@ function RekapBucking() {
 
   return (
     <div className="space-y-4">
-      {/* Filter */}
-      <div className="card p-4">
-        <div className="flex flex-wrap gap-3 items-end">
-          <div>
-            <div className="text-xs mb-1" style={{ color:'var(--c-text2)' }}>Bulan</div>
-            <input className="input w-auto" type="month" value={filters.bulan}
-              onChange={e => setFilters(f=>({...f, bulan:e.target.value}))}/>
-          </div>
-          <div>
-            <div className="text-xs mb-1" style={{ color:'var(--c-text2)' }}>Dari Tanggal</div>
-            <input className="input w-auto" type="date" value={filters.tgl_dari}
-              onChange={e => setFilters(f=>({...f, tgl_dari:e.target.value}))}/>
-          </div>
-          <div>
-            <div className="text-xs mb-1" style={{ color:'var(--c-text2)' }}>Sampai Tanggal</div>
-            <input className="input w-auto" type="date" value={filters.tgl_sampai}
-              onChange={e => setFilters(f=>({...f, tgl_sampai:e.target.value}))}/>
-          </div>
-          <button className="btn btn-primary btn-sm" onClick={() => load(filters)}>
-            <Search size={13}/> Terapkan
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={() => {
-            const f = { bulan:'', tgl_dari:'', tgl_sampai:'' }
-            setFilters(f); load(f)
-          }}>Reset</button>
-        </div>
-      </div>
-
       {/* Rekap Gabungan: Kelompok Jenis x Kelompok Diameter */}
       <div className="card overflow-hidden">
         <TblHeader title="Rekapitulasi Per Kelompok Jenis & Kelompok Diameter"/>
@@ -699,7 +669,7 @@ export default function BuckingPage({ embedded = false }) {
 
   const loadStats = async () => {
     try {
-      const { data } = await api.get('/bucking/stats')
+      const { data } = await api.get('/bucking/stats', { params: filter })  // ringkasan ikut penyaring
       setStats(data)
     } catch {}
   }
@@ -739,8 +709,8 @@ export default function BuckingPage({ embedded = false }) {
       render: <TombolPratinjau target={() => `/api/bucking/export?${qsFilter(filter)}`}/> },
   ], [embedded, tab, filter])
 
-  // tertanam = panel milik induk; tab Rekap punya isinya sendiri → panel disembunyikan
-  usePanelSamping(embedded ? false : tab !== 'data' ? null : (
+  // tertanam = panel milik induk; tab Data & Rekap memakai penyaring yang sama
+  usePanelSamping(embedded ? false : (tab !== 'data' && tab !== 'rekap') ? null : (
     <>
       <GrupPanel label="Pencarian" aktif={filter.q ? 1 : 0}>
         <KotakCari value={filter.q} onCari={v => { setInputQ(v); setFilter(f => ({ ...f, q: v })); setPage(1) }} placeholder="ID potongan, batang induk…" />
@@ -852,7 +822,7 @@ export default function BuckingPage({ embedded = false }) {
         </div>
       )}
 
-      {tab === 'rekap' && <RekapBucking />}
+      {tab === 'rekap' && <RekapBucking filters={filter} />}
       {tab === 'data' && <>
 
       {/* Penyaring ringkas hanya saat tertanam — berdiri sendiri ada di panel kiri */}

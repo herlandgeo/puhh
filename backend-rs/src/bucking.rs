@@ -48,32 +48,41 @@ fn angka(v: Option<&Value>) -> Option<f64> {
 
 // ── daftar ─────────────────────────────────────────────────
 
-async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
-    let page = arg_int(&a, "page", 1)?.max(1);
-    let per_page = arg_int(&a, "per_page", 50)?.clamp(10, 200);
-    let mut p = Param::default();
+/// Penyaring panel kiri Bucking, SATU untuk daftar, rekap, dan statistik.
+/// Kolom memakai alias `b` (t_bucking) dan `l` (t_lhp_batang induk, LEFT JOIN).
+fn saring_bucking(a: &HashMap<String, String>, p: &mut Param) -> String {
     let mut w = vec!["1=1".to_string()];
-    let cari = arg(&a, "q").trim();
+    let cari = arg(a, "q").trim();
     if !cari.is_empty() {
         let n = p.ikat(Some(format!("%{cari}%")));
         w.push(format!("(b.id_potongan ILIKE {n} OR b.id_batang_induk ILIKE {n} OR b.id_barcode_potongan ILIKE {n})"));
     }
-    if !arg(&a, "blok").is_empty() {
-        w.push(format!("l.kode_blok={}", p.ikat_str(arg(&a, "blok"))));
+    if !arg(a, "blok").is_empty() {
+        w.push(format!("l.kode_blok={}", p.ikat_str(arg(a, "blok"))));
     }
-    if !arg(&a, "status").is_empty() {
-        w.push(format!("b.status={}", p.ikat_str(arg(&a, "status"))));
+    if !arg(a, "status").is_empty() {
+        w.push(format!("b.status={}", p.ikat_str(arg(a, "status"))));
     }
-    if !arg(&a, "induk").is_empty() {
-        w.push(format!("b.id_batang_induk={}", p.ikat_str(arg(&a, "induk"))));
+    if !arg(a, "induk").is_empty() {
+        w.push(format!("b.id_batang_induk={}", p.ikat_str(arg(a, "induk"))));
     }
-    if !arg(&a, "tgl_dari").is_empty() {
-        w.push(format!("b.tanggal_bucking>={}::date", p.ikat_str(arg(&a, "tgl_dari"))));
+    if !arg(a, "bulan").is_empty() {
+        w.push(format!("to_char(b.tanggal_bucking,'YYYY-MM')={}", p.ikat_str(arg(a, "bulan"))));
     }
-    if !arg(&a, "tgl_sampai").is_empty() {
-        w.push(format!("b.tanggal_bucking<={}::date", p.ikat_str(arg(&a, "tgl_sampai"))));
+    if !arg(a, "tgl_dari").is_empty() {
+        w.push(format!("b.tanggal_bucking>={}::date", p.ikat_str(arg(a, "tgl_dari"))));
     }
-    let wstr = w.join(" AND ");
+    if !arg(a, "tgl_sampai").is_empty() {
+        w.push(format!("b.tanggal_bucking<={}::date", p.ikat_str(arg(a, "tgl_sampai"))));
+    }
+    w.join(" AND ")
+}
+
+async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let page = arg_int(&a, "page", 1)?.max(1);
+    let per_page = arg_int(&a, "per_page", 50)?.clamp(10, 200);
+    let mut p = Param::default();
+    let wstr = saring_bucking(&a, &mut p);
     let sql_n = format!("SELECT COUNT(*) AS n FROM t_bucking b LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk WHERE {wstr}");
     let mut p2 = Param(p.0.clone());
     let n_lim = p2.ikat(Some(per_page.to_string()));
@@ -456,31 +465,24 @@ async fn hapus(
 
 async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let mut p = Param::default();
-    let mut w = vec!["1=1".to_string()];
-    if !arg(&a, "bulan").is_empty() {
-        w.push(format!("to_char(b.tanggal_bucking,'YYYY-MM')={}", p.ikat_str(arg(&a, "bulan"))));
-    }
-    if !arg(&a, "tgl_dari").is_empty() {
-        w.push(format!("b.tanggal_bucking>={}::date", p.ikat_str(arg(&a, "tgl_dari"))));
-    }
-    if !arg(&a, "tgl_sampai").is_empty() {
-        w.push(format!("b.tanggal_bucking<={}::date", p.ikat_str(arg(&a, "tgl_sampai"))));
-    }
-    let bw = w.join(" AND ");
+    let bw = saring_bucking(&a, &mut p);
+    const DARI: &str = "t_bucking b LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk";
 
     // volume induk dihitung per batang unik (bukan di-join langsung)
     let sql_summary = format!(
         "WITH induk AS (
-            SELECT id_batang_induk, SUM(volume_m3) AS vol_pot, COUNT(*) AS jml
-            FROM t_bucking b WHERE {bw} GROUP BY id_batang_induk
+            SELECT b.id_batang_induk, SUM(b.volume_m3) AS vol_pot, COUNT(*) AS jml,
+                   COUNT(*) FILTER(WHERE b.status='AKTIF') AS aktif,
+                   COUNT(*) FILTER(WHERE b.status='TERJUAL') AS terjual
+            FROM {DARI} WHERE {bw} GROUP BY b.id_batang_induk
          )
          SELECT COUNT(*) AS total_batang_dibucking,
                 SUM(i.jml) AS total_potongan,
                 ROUND(SUM(i.vol_pot)::numeric,2) AS total_volume_potongan,
                 ROUND(SUM(l.volume_m3)::numeric,2) AS total_volume_induk,
                 ROUND((SUM(i.vol_pot) - SUM(l.volume_m3))::numeric,2) AS selisih_volume,
-                (SELECT COUNT(*) FROM t_bucking WHERE status='AKTIF') AS potongan_aktif,
-                (SELECT COUNT(*) FROM t_bucking WHERE status='TERJUAL') AS potongan_terjual
+                COALESCE(SUM(i.aktif),0) AS potongan_aktif,
+                COALESCE(SUM(i.terjual),0) AS potongan_terjual
          FROM induk i LEFT JOIN t_lhp_batang l ON l.id_kayu=i.id_batang_induk"
     );
     let sql_batang = format!(
@@ -506,7 +508,7 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          ),
          pot AS (
             SELECT b.id_batang_induk, SUM(b.volume_m3) AS vol_pot
-            FROM t_bucking b WHERE {bw} GROUP BY b.id_batang_induk
+            FROM {DARI} WHERE {bw} GROUP BY b.id_batang_induk
          )
          SELECT base.kelompok_jenis, base.kel_diam, base.urut_diam, COUNT(*) AS batang,
                 ROUND(SUM(base.vol_induk)::numeric,2) AS volume_induk,
@@ -518,35 +520,30 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         kel = crate::diameter::sql_kelas_expr("l.diameter_rata_cm"),
         urut = crate::diameter::sql_urut_kelas("l.diameter_rata_cm"),
     );
-    // ringkasan per blok tidak memakai filter tanggal (sama dengan Flask)
     let sql_blok = format!(
-        "WITH induk_blok AS (
-            SELECT DISTINCT ON (b.id_batang_induk) b.id_batang_induk, l.kode_blok, l.volume_m3 AS vol_induk
-            FROM t_bucking b LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk
+        "WITH x AS (
+            SELECT b.id_batang_induk, l.kode_blok, MAX(l.volume_m3) AS vol_induk,
+                   COUNT(*) AS pot, SUM(b.volume_m3) AS vol_pot
+            FROM {DARI} WHERE {bw} GROUP BY b.id_batang_induk, l.kode_blok
          )
-         SELECT ib.kode_blok AS blok,
-                COUNT(DISTINCT ib.id_batang_induk) AS batang,
-                (SELECT COUNT(*) FROM t_bucking b2 LEFT JOIN t_lhp_batang l2 ON l2.id_kayu=b2.id_batang_induk
-                 WHERE l2.kode_blok=ib.kode_blok) AS potongan,
-                ROUND(SUM(ib.vol_induk)::numeric,2) AS volume_induk,
-                ROUND((SELECT SUM(b2.volume_m3) FROM t_bucking b2 LEFT JOIN t_lhp_batang l2 ON l2.id_kayu=b2.id_batang_induk
-                       WHERE l2.kode_blok=ib.kode_blok)::numeric,2) AS volume_potongan
-         FROM induk_blok ib GROUP BY ib.kode_blok ORDER BY {}",
-        sql_urut_blok("ib.kode_blok", None)
+         SELECT kode_blok AS blok, COUNT(*) AS batang, SUM(pot) AS potongan,
+                ROUND(SUM(vol_induk)::numeric,2) AS volume_induk,
+                ROUND(SUM(vol_pot)::numeric,2) AS volume_potongan
+         FROM x GROUP BY kode_blok ORDER BY {}",
+        sql_urut_blok("kode_blok", None)
     );
     let sql_bulan = format!(
         "SELECT to_char(b.tanggal_bucking,'YYYY-MM') AS bulan,
                 COUNT(DISTINCT b.id_batang_induk) AS batang, COUNT(*) AS potongan,
                 ROUND(SUM(b.volume_m3)::numeric,2) AS volume
-         FROM t_bucking b WHERE {bw} AND b.tanggal_bucking IS NOT NULL
+         FROM {DARI} WHERE {bw} AND b.tanggal_bucking IS NOT NULL
          GROUP BY bulan ORDER BY bulan DESC"
     );
-    let tanpa = Param::default();
     let (summary, per_batang, per_diam, per_blok, per_bulan) = tokio::try_join!(
         db::semua(&s.pool, p.kueri(&sql_summary)),
         db::daftar(&s.pool, p.kueri(&sql_batang)),
         db::daftar(&s.pool, p.kueri(&sql_diam)),
-        db::daftar(&s.pool, tanpa.kueri(&sql_blok)),
+        db::daftar(&s.pool, p.kueri(&sql_blok)),
         db::daftar(&s.pool, p.kueri(&sql_bulan)),
     )?;
     Ok(Json(json!({
@@ -559,18 +556,18 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     .into_response())
 }
 
-async fn statistik(_u: AuthUser, State(s): State<AppState>) -> Hasil {
-    let r = db::semua(
-        &s.pool,
-        sqlx::query(
-            "SELECT COUNT(DISTINCT id_batang_induk) AS total_batang_dibucking,
-                    COUNT(*) AS total_potongan,
-                    ROUND(SUM(volume_m3)::numeric, 2) AS total_volume,
-                    COUNT(*) FILTER(WHERE status='AKTIF') AS potongan_aktif,
-                    COUNT(*) FILTER(WHERE status='TERJUAL') AS potongan_terjual
-             FROM t_bucking",
-        ),
-    )
+async fn statistik(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    let mut p = Param::default();
+    let w = saring_bucking(&a, &mut p);
+    let sql = format!(
+        "SELECT COUNT(DISTINCT b.id_batang_induk) AS total_batang_dibucking,
+                COUNT(*) AS total_potongan,
+                ROUND(SUM(b.volume_m3)::numeric, 2) AS total_volume,
+                COUNT(*) FILTER(WHERE b.status='AKTIF') AS potongan_aktif,
+                COUNT(*) FILTER(WHERE b.status='TERJUAL') AS potongan_terjual
+         FROM t_bucking b LEFT JOIN t_lhp_batang l ON l.id_kayu=b.id_batang_induk WHERE {w}"
+    );
+    let r = db::semua(&s.pool, p.kueri(&sql))
     .await?;
     Ok(Json(r.into_iter().next().map(Value::Object).unwrap_or(Value::Null)).into_response())
 }
