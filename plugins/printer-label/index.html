@@ -560,7 +560,7 @@ $('#quick').addEventListener('click',async e=>{const k=e.target.dataset.q;if(!k)
   const z=QUICK[k][1];try{await send(z);msg('#qMsg',QUICK[k][0]+' dikirim.',true)}catch(err){msg('#qMsg',err.message+' Perintah: '+z,false)}});
 
 /* Wi-Fi & Bluetooth: perintah SGD (! U1 setvar) lewat Browser Print, atau diunduh untuk Zebra Setup Utilities */
-const sgd=(k,v)=>`! U1 setvar "${k}" "${v}"\r\n`;
+const sgd=(k,v)=>{if(/["\r\n]/.test(String(v)))throw new Error('Isian tidak boleh berisi tanda kutip (") atau baris baru: '+v);return `! U1 setvar "${k}" "${v}"\r\n`};
 const IPV4=/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 $('#wIp').addEventListener('change',()=>document.querySelectorAll('.ipTetap').forEach(x=>x.hidden=$('#wIp').value!=='permanent'));
 $('#wSec').addEventListener('change',()=>{$('#wPass').disabled=$('#wSec').value==='1'});

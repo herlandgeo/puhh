@@ -442,6 +442,9 @@ pub(crate) fn baris_teks(judul: &[String], nilai: Vec<String>) -> Mentah {
 
 /// Pratinjau isi berkas unggahan untuk layar persetujuan: judul kolom + baris teks (maks 500 baris).
 /// `None` bila bukan Excel/CSV yang terbaca.
+/// Galat per baris yang dikirim balik: sebanyak baris pratinjau (`pratinjau_berkas`), cukup untuk menandai semuanya.
+const BATAS_GALAT: usize = 500;
+
 pub(crate) fn pratinjau_berkas(nama: &str, bytes: &[u8]) -> Option<Value> {
     let nama = nama.to_lowercase();
     let bacaan = if nama.ends_with(".xlsx") || nama.ends_with(".xls") {
@@ -455,7 +458,7 @@ pub(crate) fn pratinjau_berkas(nama: &str, bytes: &[u8]) -> Option<Value> {
     let total = baris.len();
     let isi: Vec<Vec<String>> = baris
         .iter()
-        .take(500)
+        .take(BATAS_GALAT)
         .map(|m| {
             judul
                 .iter()
@@ -739,8 +742,10 @@ pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, menta
                 per_kolom.insert(k.to_string(), json!(n));
             }
         }
+        // batas = baris yang ditampilkan `pratinjau_berkas` di layar persetujuan; total tetap dilaporkan
         let detail: Vec<Value> = bc_err
             .iter()
+            .take(BATAS_GALAT)
             .map(|b| json!({ "baris": b.0, "id_batang": b.1, "id_barcode": b.2, "kolom": b.3, "error": [b.4] }))
             .collect();
         return jawab(
@@ -767,7 +772,7 @@ pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, menta
             json!({
                 "error": "Tidak ada data valid yang bisa diimport",
                 "total_error": baris_err.len(),
-                "detail_error": baris_err,
+                "detail_error": baris_err.iter().take(BATAS_GALAT).collect::<Vec<_>>(),
             }),
         );
     }
@@ -782,7 +787,7 @@ pub(crate) async fn proses(s: &AppState, u: &AuthUser, judul: Vec<String>, menta
         return jawab(
             StatusCode::OK,
             json!({ "ok": baris_err.is_empty() && ada.is_empty(), "uji": true, "valid": baris_ok.len(), "gagal": baris_err.len(),
-                    "detail_error": baris_err, "id_sudah_ada": ada }),
+                    "detail_error": baris_err.iter().take(BATAS_GALAT).collect::<Vec<_>>(), "id_sudah_ada": ada }),
         );
     }
 
