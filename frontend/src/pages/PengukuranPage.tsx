@@ -419,9 +419,11 @@ function rekapBulanOptions() {
 }
 const REKAP_BULAN_OPTS = rekapBulanOptions()
 
-function RekapPanel({ blokFilter, blokOpts }: { blokFilter: string; blokOpts: string[] }) {
-  // blok dipilih di sini (panel kiri hanya untuk tab Data); awalnya ikut pilihan tab Data
+function RekapPanel({ blokFilter, blokOpts, belumLhpAwal, belumBukuAwal }: { blokFilter: string; blokOpts: string[]; belumLhpAwal: boolean; belumBukuAwal: boolean }) {
+  // blok & status dipilih di sini (panel kiri hanya untuk tab Data); awalnya ikut pilihan tab Data
   const [blok,       setBlok]      = useState(blokFilter)
+  const [belumLhp,   setBelumLhp]  = useState(belumLhpAwal)
+  const [belumBuku,  setBelumBuku] = useState(belumBukuAwal)
   const [rekap,      setRekap]     = useState<Rec | null>(null)
   const [loading,    setLoading]   = useState(true)
   const [mode,       setMode]      = useState('bulan')   // 'bulan' | 'rentang'
@@ -433,6 +435,8 @@ function RekapPanel({ blokFilter, blokOpts }: { blokFilter: string; blokOpts: st
   const buildParams = useCallback(() => {
     const params: Rec = { blok }
     if (kelompok) params.kelompok = kelompok
+    if (belumLhp) params.belum_lhp = '1'
+    if (belumBuku) params.belum_buku_ukur = '1'
     if (mode === 'bulan' && bulan) {
       const [y, m] = bulan.split('-')
       const lastDay = new Date(Number(y), Number(m), 0).getDate()
@@ -443,7 +447,7 @@ function RekapPanel({ blokFilter, blokOpts }: { blokFilter: string; blokOpts: st
       if (tglSampai) params.tgl_sampai = tglSampai
     }
     return params
-  }, [blok, mode, bulan, tglDari, tglSampai, kelompok])
+  }, [blok, mode, bulan, tglDari, tglSampai, kelompok, belumLhp, belumBuku])
 
   const load = useCallback(() => {
     setLoading(true)
@@ -456,10 +460,10 @@ function RekapPanel({ blokFilter, blokOpts }: { blokFilter: string; blokOpts: st
   useEffect(() => { load() }, [load])
 
   const handleReset = () => {
-    setBulan(''); setTglDari(''); setTglSampai(''); setKelompok(''); setBlok('')
+    setBulan(''); setTglDari(''); setTglSampai(''); setKelompok(''); setBlok(''); setBelumLhp(false); setBelumBuku(false)
   }
 
-  const hasFilter = bulan || tglDari || tglSampai || kelompok || blok
+  const hasFilter = bulan || tglDari || tglSampai || kelompok || blok || belumLhp || belumBuku
   const s = rekap?.summary
 
   return (
@@ -488,6 +492,12 @@ function RekapPanel({ blokFilter, blokOpts }: { blokFilter: string; blokOpts: st
               </button>
             ))}
           </div>
+          <label className="flex items-center gap-1.5 text-xs cursor-pointer">
+            <input type="checkbox" checked={belumLhp} onChange={() => setBelumLhp(v => !v)}/> Belum LHP
+          </label>
+          <label className="flex items-center gap-1.5 text-xs cursor-pointer">
+            <input type="checkbox" checked={belumBuku} onChange={() => setBelumBuku(v => !v)}/> Belum Buku Ukur
+          </label>
           {hasFilter && (
             <button onClick={handleReset} className="btn btn-secondary btn-sm">Reset</button>
           )}
@@ -2004,7 +2014,8 @@ export default function PengukuranPage() {
       )}
 
       {/* ── TAB REKAP ── */}
-      {tab === 'rekap' && <RekapPanel blokFilter={filters.blok} blokOpts={opts.blok || []} />}
+      {tab === 'rekap' && <RekapPanel blokFilter={filters.blok} blokOpts={opts.blok || []}
+        belumLhpAwal={!!filters.belum_lhp} belumBukuAwal={!!filters.belum_buku_ukur} />}
 
       {/* ── TAB BUKU UKUR ── */}
       {tab === 'buku_ukur' && <BukuUkurPanel canEdit={hasRole('operator')} />}
