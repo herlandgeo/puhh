@@ -33,6 +33,35 @@ fn arg<'a>(p: &'a HashMap<String, String>, k: &str) -> Option<&'a str> {
     p.get(k).map(String::as_str).filter(|s| !s.is_empty())
 }
 
+/// Penyaring panel kiri Audit Log, SATU untuk daftar dan statistik.
+fn saring_audit(a: &HashMap<String, String>, p: &mut Param) -> String {
+    let mut w = Vec::new();
+    if let Some(v) = arg(a, "tabel") {
+        w.push(format!("a.tabel = {}", p.ikat_str(v)));
+    }
+    if let Some(v) = arg(a, "aksi") {
+        w.push(format!("a.aksi = {}", p.ikat_str(v)));
+    }
+    if let Some(v) = arg(a, "user_id") {
+        w.push(format!("a.user_id = {}::int", p.ikat_str(v)));
+    }
+    if let Some(v) = arg(a, "record_id") {
+        w.push(format!("a.record_id = {}", p.ikat_str(v)));
+    }
+    if let Some(v) = arg(a, "q") {
+        let pola = format!("%{v}%");
+        let (x, y) = (p.ikat_str(&pola), p.ikat_str(&pola));
+        w.push(format!("(a.record_id ILIKE {x} OR a.tabel ILIKE {y})"));
+    }
+    if let Some(v) = arg(a, "tgl_dari") {
+        w.push(format!("a.created_at >= {}::timestamptz", p.ikat_str(v)));
+    }
+    if let Some(v) = arg(a, "tgl_sampai") {
+        w.push(format!("a.created_at < ({}::date + INTERVAL '1 day')", p.ikat_str(v)));
+    }
+    if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) }
+}
+
 async fn list_audit(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     u.butuh_izin(&s.pool, IZIN).await?;
     // int() gagal pada salah satu → keduanya kembali ke bawaan, seperti Flask
@@ -42,31 +71,7 @@ async fn list_audit(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasi
         _ => (1, 50),
     };
     let mut p = Param::default();
-    let mut w = Vec::new();
-    if let Some(v) = arg(&a, "tabel") {
-        w.push(format!("a.tabel = {}", p.ikat_str(v)));
-    }
-    if let Some(v) = arg(&a, "aksi") {
-        w.push(format!("a.aksi = {}", p.ikat_str(v)));
-    }
-    if let Some(v) = arg(&a, "user_id") {
-        w.push(format!("a.user_id = {}::int", p.ikat_str(v)));
-    }
-    if let Some(v) = arg(&a, "record_id") {
-        w.push(format!("a.record_id = {}", p.ikat_str(v)));
-    }
-    if let Some(v) = arg(&a, "q") {
-        let pola = format!("%{v}%");
-        let (x, y) = (p.ikat_str(&pola), p.ikat_str(&pola));
-        w.push(format!("(a.record_id ILIKE {x} OR a.tabel ILIKE {y})"));
-    }
-    if let Some(v) = arg(&a, "tgl_dari") {
-        w.push(format!("a.created_at >= {}::timestamptz", p.ikat_str(v)));
-    }
-    if let Some(v) = arg(&a, "tgl_sampai") {
-        w.push(format!("a.created_at < ({}::date + INTERVAL '1 day')", p.ikat_str(v)));
-    }
-    let where_sql = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
+    let where_sql = saring_audit(&a, &mut p);
 
     let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
     let sql_n = format!("SELECT COUNT(*) AS n FROM audit_log a {where_sql}");
@@ -116,12 +121,13 @@ async fn list_tables(u: AuthUser, State(s): State<AppState>) -> Hasil {
     Ok(Json(db::daftar(&s.pool, q).await?))
 }
 
-async fn audit_stats(u: AuthUser, State(s): State<AppState>) -> Hasil {
+async fn audit_stats(u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     u.butuh_izin(&s.pool, IZIN).await?;
+    // ringkasan ikut penyaring panel kiri (sama dengan daftar)
+    let mut p = Param::default();
+    let where_sql = saring_audit(&a, &mut p);
     let mut c = s.pool.acquire().await.map_err(db::galat_db)?;
-    let r = db::satu(
-        &mut c,
-        sqlx::query(
+    let sql = format!(
             "SELECT
                 COUNT(*) FILTER(WHERE (created_at AT TIME ZONE 'Asia/Makassar')::date = (NOW() AT TIME ZONE 'Asia/Makassar')::date)                AS hari_ini,
                 COUNT(*) FILTER(WHERE (created_at AT TIME ZONE 'Asia/Makassar')::date >= (NOW() AT TIME ZONE 'Asia/Makassar')::date - 7)    AS minggu_ini,
@@ -129,10 +135,8 @@ async fn audit_stats(u: AuthUser, State(s): State<AppState>) -> Hasil {
                 COUNT(*) FILTER(WHERE aksi='UPDATE')                                      AS total_update,
                 COUNT(*) FILTER(WHERE aksi='DELETE')                                      AS total_delete,
                 COUNT(*)                                                                   AS total
-             FROM audit_log",
-        ),
-    )
-    .await?;
+             FROM audit_log a {where_sql}");
+    let r = db::satu(&mut c, p.kueri(&sql)).await?;
     Ok(Json(r.map(Value::Object).unwrap_or(Value::Null)))
 }
 

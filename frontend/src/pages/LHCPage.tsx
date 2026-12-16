@@ -450,12 +450,12 @@ function HapusBlokModal({ onClose, onSuccess }: { onClose: (...args: any[]) => a
 // REKAP PANEL
 // ══════════════════════════════════════════════════════════
 
-function RekapPanel({ filters }: { filters: { blok: string; kelompok: string; kel_diam: string; sortimen: string; tahun: string } }) {
+function RekapPanel({ filters }: { filters: { q: string; blok: string; kelompok: string; kel_diam: string; sortimen: string; tahun: string } }) {
   const [rekap,   setRekap]   = useState<Rec | null>(null)
   const [loading, setLoading] = useState(true)
   const [galat,   setGalat]   = useState('')
   // penyaring yang sama dengan daftar LHC; hanya perubahan nilainya yang memicu muat ulang
-  const params = { blok: filters.blok, kelompok: filters.kelompok, kel_diam: filters.kel_diam, sortimen: filters.sortimen, tahun: filters.tahun }
+  const params = { q: filters.q, blok: filters.blok, kelompok: filters.kelompok, kel_diam: filters.kel_diam, sortimen: filters.sortimen, tahun: filters.tahun }
   const kunci = JSON.stringify(params)
 
   useEffect(() => {

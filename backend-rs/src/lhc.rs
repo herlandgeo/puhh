@@ -40,32 +40,7 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let sortimen = sql_sortimen_expr("diameter_cm");
 
     let mut p = Param::default();
-    let mut w = Vec::new();
-    if !arg(&a, "blok").is_empty() {
-        w.push(format!("kode_blok={}", p.ikat_str(arg(&a, "blok"))));
-    }
-    if !arg(&a, "kelompok").is_empty() {
-        w.push(format!("kelompok_jenis={}", p.ikat_str(arg(&a, "kelompok"))));
-    }
-    // tahun = tahun tanggal LHC (bukan tahun RKT)
-    if !arg(&a, "tahun").is_empty() {
-        w.push(format!("EXTRACT(YEAR FROM tanggal_lhc)::text={}", p.ikat_str(arg(&a, "tahun"))));
-    }
-    // filter memakai kelas/sortimen hasil hitung, jadi penulisan lama yang berbeda tetap tersaring
-    if !arg(&a, "kel_diam").is_empty() {
-        w.push(format!("({kelas})={}", p.ikat_str(arg(&a, "kel_diam"))));
-    }
-    if !arg(&a, "sortimen").is_empty() {
-        w.push(format!("({sortimen})={}", p.ikat_str(arg(&a, "sortimen"))));
-    }
-    let cari = arg(&a, "q").trim();
-    if !cari.is_empty() {
-        let n = p.ikat(Some(format!("%{cari}%")));
-        w.push(format!(
-            "(jenis ILIKE {n} OR id_petak ILIKE {n} OR no_pohon ILIKE {n} OR kode_blok ILIKE {n} OR id_barcode ILIKE {n})"
-        ));
-    }
-    let w = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
+    let w = where_rekap(&mut p, &a, true);
 
     let sql_n = format!("SELECT COUNT(*) AS n FROM t_lhc {w}");
     let mut p2 = Param(p.0.clone());
@@ -94,7 +69,7 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
 
 // ── rekap: kelompok jenis × kelas diameter × sortimen ──────
 
-/// Penyaring rekap: blok, kelompok, kelas diameter, sortimen (sama dengan daftar `/lhc`).
+/// Penyaring panel kiri, SATU untuk daftar `/lhc` dan rekap: blok, kelompok, tahun, kelas diameter, sortimen, cari.
 /// `dengan_blok = false` dipakai ringkasan per blok, yang selalu menampilkan semua blok.
 fn where_rekap(p: &mut Param, a: &HashMap<String, String>, dengan_blok: bool) -> String {
     let kelas = sql_kelas_expr("diameter_cm");
@@ -114,6 +89,13 @@ fn where_rekap(p: &mut Param, a: &HashMap<String, String>, dengan_blok: bool) ->
     }
     if !arg(a, "sortimen").is_empty() {
         w.push(format!("({sortimen})={}", p.ikat_str(arg(a, "sortimen"))));
+    }
+    let cari = arg(a, "q").trim();
+    if !cari.is_empty() {
+        let n = p.ikat(Some(format!("%{cari}%")));
+        w.push(format!(
+            "(jenis ILIKE {n} OR id_petak ILIKE {n} OR no_pohon ILIKE {n} OR kode_blok ILIKE {n} OR id_barcode ILIKE {n})"
+        ));
     }
     if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) }
 }

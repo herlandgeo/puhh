@@ -42,9 +42,14 @@ const BULAN_OPTS = bulanOptions()
    TAB 1 - Pengukuran Stapel
 ══════════════════════════════════════════════════════ */
 /** Penyaring tab stapel di panel kiri (pola baku) + ringkasan stapel yang sama di semua tab. */
-function usePanelStapel(rekap: Rec | null, q: string, setQ: (v: string) => void, bulan: string, setBulan: (v: string) => void,
+type SaringRekap = { bulan: string; kelompok: string }
+type PropTab = { rekap: Rec | null; setSaring: (s: SaringRekap) => void }
+
+function usePanelStapel(rekap: Rec | null, setSaring: PropTab['setSaring'], q: string, setQ: (v: string) => void, bulan: string, setBulan: (v: string) => void,
                         cari: string, kelompok?: { v: string; set: (v: string) => void }) {
   const nAktif = [q, bulan, kelompok?.v].filter(Boolean).length
+  // ringkasan stapel ikut bulan & kelompok tab yang aktif
+  useEffect(() => { setSaring({ bulan, kelompok: kelompok?.v || '' }) }, [bulan, kelompok?.v]) // eslint-disable-line react-hooks/exhaustive-deps -- setSaring = setState, tetap
   usePanelSamping(
     <>
       <GrupPanel label="Pencarian" aktif={q ? 1 : 0}>
@@ -71,7 +76,7 @@ function usePanelStapel(rekap: Rec | null, q: string, setQ: (v: string) => void,
     [rekap, q, bulan, kelompok?.v])
 }
 
-function TabPengukuran({ rekap }: { rekap: Rec | null }) {
+function TabPengukuran({ rekap, setSaring }: PropTab) {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
   const canEdit = hasRole('operator')
@@ -133,7 +138,7 @@ function TabPengukuran({ rekap }: { rekap: Rec | null }) {
   const vsm  = (f: Rec) => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi)).toFixed(2) : '-'
   const vkov = (f: Rec) => f.panjang && f.lebar && f.tinggi ? (parseFloat(f.panjang) * parseFloat(f.lebar) * parseFloat(f.tinggi) * parseFloat(f.konversi || 0.63)).toFixed(2) : '-'
 
-  usePanelStapel(rekap, q, v => { setQ(v); setPage(1) }, bulan, v => { setBulan(v); setPage(1) }, 'Cari ID, jenis, keterangan…', { v: kelompok, set: v => { setKelompok(v); setPage(1) } })
+  usePanelStapel(rekap, setSaring, q, v => { setQ(v); setPage(1) }, bulan, v => { setBulan(v); setPage(1) }, 'Cari ID, jenis, keterangan…', { v: kelompok, set: v => { setKelompok(v); setPage(1) } })
   return (
     <div className="space-y-4">
       {/* Filter bar */}
@@ -254,7 +259,7 @@ function TabPengukuran({ rekap }: { rekap: Rec | null }) {
 /* ══════════════════════════════════════════════════════
    TAB 2 - LHP Stapel
 ══════════════════════════════════════════════════════ */
-function TabLHP({ rekap }: { rekap: Rec | null }) {
+function TabLHP({ rekap, setSaring }: PropTab) {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
   const canEdit = hasRole('operator')
@@ -303,7 +308,7 @@ function TabLHP({ rekap }: { rekap: Rec | null }) {
     catch (e) { tampilGalat(e, 'Gagal menghapus') }
   }
 
-  usePanelStapel(rekap, q, v => { setQ(v); setPage(1) }, bulan, v => { setBulan(v); setPage(1) }, 'Cari No LHP, tumpukkan, petak…')
+  usePanelStapel(rekap, setSaring, q, v => { setQ(v); setPage(1) }, bulan, v => { setBulan(v); setPage(1) }, 'Cari No LHP, tumpukkan, petak…')
   return (
     <div className="space-y-4">
       <div className="card p-3 flex flex-wrap items-center gap-2">
@@ -390,7 +395,7 @@ function TabLHP({ rekap }: { rekap: Rec | null }) {
 /* ══════════════════════════════════════════════════════
    TAB 3 - Penjualan / PO Stapel
 ══════════════════════════════════════════════════════ */
-function TabPenjualan({ rekap }: { rekap: Rec | null }) {
+function TabPenjualan({ rekap, setSaring }: PropTab) {
   const { hasRole } = useAuth()
   const confirmDialog = useConfirm()
   const canEdit = hasRole('operator')
@@ -451,7 +456,7 @@ function TabPenjualan({ rekap }: { rekap: Rec | null }) {
     catch (e) { tampilGalat(e, 'Gagal menghapus') }
   }
 
-  usePanelStapel(rekap, q, v => { setQ(v); setPage(1) }, bulan, v => { setBulan(v); setPage(1) }, 'Cari No SKSHHK, PO, tujuan, jenis…')
+  usePanelStapel(rekap, setSaring, q, v => { setQ(v); setPage(1) }, bulan, v => { setBulan(v); setPage(1) }, 'Cari No SKSHHK, PO, tujuan, jenis…')
   return (
     <div className="space-y-4">
       <div className="card p-3 flex flex-wrap items-center gap-2">
@@ -605,10 +610,11 @@ const TABS = [
 export default function StapelPage() {
   const [tab, setTab] = useState('pengukuran')
   const [rekap, setRekap] = useState<Rec | null>(null)
+  const [saring, setSaring] = useState<SaringRekap>({ bulan: '', kelompok: '' })
 
   useEffect(() => {
-    api.get('/stapel-meter/rekap').then(({ data }) => setRekap(data)).catch(() => {})
-  }, [])
+    api.get('/stapel-meter/rekap', { params: saring }).then(({ data }) => setRekap(data)).catch(() => {})
+  }, [saring])
 
   usePitaHalaman([
     { label: 'Tampilan',
@@ -635,9 +641,9 @@ export default function StapelPage() {
           { label: 'Total Terjual', warna: 'var(--c-success)', nilai: `${fmtV2(rekap.summary?.total_jual_volume)} m³` },
         ]} />
       )}
-      {tab === 'pengukuran' && <TabPengukuran rekap={rekap} />}
-      {tab === 'lhp'        && <TabLHP rekap={rekap} />}
-      {tab === 'penjualan'  && <TabPenjualan rekap={rekap} />}
+      {tab === 'pengukuran' && <TabPengukuran rekap={rekap} setSaring={setSaring} />}
+      {tab === 'lhp'        && <TabLHP rekap={rekap} setSaring={setSaring} />}
+      {tab === 'penjualan'  && <TabPenjualan rekap={rekap} setSaring={setSaring} />}
     </div>
   )
 }

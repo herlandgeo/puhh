@@ -529,11 +529,12 @@ export default function UserPage() {
     return true
   })
 
+  // ringkasan ikut penyaring panel kiri (daftar yang tampil)
   const stats = {
-    total:      rows.length,
-    aktif:      rows.filter(r => r.status === 'Aktif').length,
-    nonaktif:   rows.filter(r => r.status !== 'Aktif').length,
-    byRole:     ROLES.map(r => ({ role:r, count: rows.filter(u => u.role === r && u.status === 'Aktif').length })),
+    total:      filtered.length,
+    aktif:      filtered.filter(r => r.status === 'Aktif').length,
+    nonaktif:   filtered.filter(r => r.status !== 'Aktif').length,
+    byRole:     ROLES.map(r => ({ role:r, count: filtered.filter(u => u.role === r && u.status === 'Aktif').length })),
   }
 
   usePitaHalaman([

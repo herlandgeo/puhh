@@ -156,25 +156,27 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     .await
 }
 
-async fn rekap(_u: AuthUser, State(s): State<AppState>) -> Hasil {
-    let (tot, per_jenis) = tokio::try_join!(
-        db::semua(
-            &s.pool,
-            sqlx::query(
-                "SELECT (SELECT COALESCE(SUM(volume_sm),0) FROM t_stapel_meter)::float8        AS sm,
-                        (SELECT COALESCE(SUM(volume_konversi),0) FROM t_stapel_meter)::float8  AS sk,
-                        (SELECT COALESCE(SUM(total_volume),0) FROM t_stapel_meter_lhp)::float8 AS lhp,
-                        (SELECT COALESCE(SUM(volume),0) FROM t_penjualan_stapel)::float8       AS jual",
-            ),
-        ),
-        db::daftar(
-            &s.pool,
-            sqlx::query(
-                "SELECT jenis, COUNT(*) AS cacah, SUM(volume_sm) AS volume_sm, SUM(volume_konversi) AS volume_konversi
-                 FROM t_stapel_meter GROUP BY jenis ORDER BY volume_sm DESC",
-            ),
-        ),
-    )?;
+async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
+    // ringkasan ikut penyaring panel kiri: bulan untuk keempat aliran, kelompok untuk pengukuran
+    // shortcut: `q` tidak diterapkan — tiap tab mencari di kolom tabelnya sendiri
+    let mut p = Param::default();
+    let bulan = arg(&a, "bulan").trim();
+    let wb = if bulan.is_empty() { "TRUE".to_string() } else { format!("TO_CHAR(tanggal,'YYYY-MM')={}", p.ikat_str(bulan)) };
+    let kel = arg(&a, "kelompok").trim();
+    let wk = if kel.is_empty() { wb.clone() } else { format!("{wb} AND kelompok_jenis={}", p.ikat_str(kel)) };
+    let sql_tot = format!(
+        "SELECT (SELECT COALESCE(SUM(volume_sm),0) FROM t_stapel_meter WHERE {wk})::float8        AS sm,
+                (SELECT COALESCE(SUM(volume_konversi),0) FROM t_stapel_meter WHERE {wk})::float8  AS sk,
+                (SELECT COALESCE(SUM(total_volume),0) FROM t_stapel_meter_lhp WHERE {wb})::float8 AS lhp,
+                (SELECT COALESCE(SUM(volume),0) FROM t_penjualan_stapel WHERE {wb})::float8       AS jual"
+    );
+    let sql_jenis = format!(
+        "SELECT jenis, COUNT(*) AS cacah, SUM(volume_sm) AS volume_sm, SUM(volume_konversi) AS volume_konversi
+         FROM t_stapel_meter WHERE {wk} GROUP BY jenis ORDER BY volume_sm DESC"
+    );
+    let mut h = db::banyak(&s.pool, &[(&sql_tot, &p), (&sql_jenis, &p)]).await?.into_iter();
+    let tot = h.next().unwrap_or_default();
+    let per_jenis = db::jadi_daftar(h.next().unwrap_or_default());
     let t = tot.first().cloned().unwrap_or_default();
     let g = |k: &str| t.get(k).cloned().unwrap_or(Value::Null);
     Ok(Json(json!({

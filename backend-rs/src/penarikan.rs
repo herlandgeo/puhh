@@ -145,7 +145,8 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
         w.push(format!("EXTRACT(YEAR FROM p.tanggal) = {}::int", p.ikat_str(arg(&a, "tahun"))));
     }
     let wstr = w.join(" AND ");
-    let sql_n = format!("SELECT COUNT(*) AS n FROM t_penarikan_kayu p WHERE {wstr}");
+    // total pohon seluruh hasil penyaring (bukan hanya halaman yang dikirim)
+    let sql_n = format!("SELECT COUNT(*) AS n, COALESCE(SUM(p.jumlah_pohon),0)::bigint AS pohon FROM t_penarikan_kayu p WHERE {wstr}");
     let mut p2 = Param(p.0.clone());
     let n_lim = p2.ikat(Some(per_page.to_string()));
     let n_off = p2.ikat(Some(((page - 1) * per_page).to_string()));
@@ -159,10 +160,11 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
          LIMIT {n_lim}::bigint OFFSET {n_off}::bigint"
     );
     let (total, rows) = tokio::try_join!(db::semua(&s.pool, p.kueri(&sql_n)), db::daftar(&s.pool, p2.kueri(&sql_rows)))?;
+    let pohon = total.first().and_then(|r| r.get("pohon")).and_then(Value::as_i64).unwrap_or(0);
     let total = total.first().and_then(|r| r.get("n")).and_then(Value::as_i64).unwrap_or(0);
     berhasil(
         StatusCode::OK,
-        json!({ "total": total, "page": page, "per_page": per_page, "data": rows }),
+        json!({ "total": total, "total_pohon": pohon, "page": page, "per_page": per_page, "data": rows }),
     )
 }
 

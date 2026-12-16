@@ -254,11 +254,13 @@ function ModalGeneratePengukuran({ onClose, onSuccess }: { onClose: (...args: an
 // ══════════════════════════════════════════════════════
 const KELOMPOK_JENIS = ['Meranti','RC']
 
-function RekapLHPPanel() {
-  const blokOpts = useBlokOptions()
+// Rekapitulasi memakai penyaring panel kiri yang SAMA dengan tab Data; di sini hanya pilihan No. LHP.
+function RekapLHPPanel({ saring }: { saring: Rec }) {
   const [rekap,        setRekap]        = useState<Rec | null>(null)
   const [loading,      setLoading]      = useState(true)
-  const [filters,      setFilters]      = useState({ no_lhp:'', blok:'', bulan:'', tgl_dari:'', tgl_sampai:'', status:'semua' })
+  const [noLhp,        setNoLhp]        = useState('')
+  const filters = { ...saring, no_lhp: noLhp }
+  const kunci = JSON.stringify(filters)
   const [noLhpList,    setNoLhpList]    = useState<Rec[]>([])
   const [ganisphList,  setGanisphList]  = useState<Rec[]>([])
   const [pimpinanList, setPimpinanList] = useState<Rec[]>([])
@@ -273,15 +275,13 @@ function RekapLHPPanel() {
     } catch {} finally { setLoading(false) }
   }
 
+  useEffect(() => { load(filters) }, [kunci]) // eslint-disable-line react-hooks/exhaustive-deps -- filters berubah tiap render; kuncinya yang dipantau
   useEffect(() => {
-    load()
     api.get('/master/petugas', { params: { jenis: 'ganisph' } })
       .then(r => setGanisphList(r.data || [])).catch(() => {})
     api.get('/master/petugas', { params: { jenis: 'pimpinan' } })
       .then(r => setPimpinanList(r.data || [])).catch(() => {})
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- muat sekali saat dibuka; penyaring diterapkan lewat tombol
-
-
+  }, [])
 
   const KEL_DIAM_COLOR: Record<string, Rec> = {
     '10-19 cm': { bg:'var(--t-abu-bg)', text:'var(--t-abu-tx)', border:'var(--t-abu-garis)' },
@@ -296,36 +296,13 @@ function RekapLHPPanel() {
     <div className="space-y-4">
       {/* Filter */}
       <div className="card p-4">
-        <div className="flex flex-wrap gap-3">
-          <select className="input w-auto" value={filters.status}
-            onChange={e => setFilters(f=>({...f,status:e.target.value}))}>
-            <option value="semua">Semua Status</option>
-            <option value="AKTIF">AKTIF</option>
-            <option value="TERJUAL">TERJUAL</option>
-            <option value="DIBUCKING">DIBUCKING</option>
-          </select>
-          <select className="input w-auto" value={filters.no_lhp}
-            onChange={e => setFilters(f=>({...f,no_lhp:e.target.value}))}>
+        <div className="flex flex-wrap gap-3 items-center">
+          <select className="input w-auto" value={noLhp} onChange={e => setNoLhp(e.target.value)}>
             <option value="">Semua No. LHP</option>
             {noLhpList.map(r => <option key={r.no_lhp} value={r.no_lhp}>{r.no_lhp} ({r.tanggal_lhp||'-'})</option>)}
           </select>
-          <select className="input w-auto" value={filters.blok}
-            onChange={e => setFilters(f=>({...f,blok:e.target.value}))}>
-            <option value="">Semua Blok</option>
-            {blokOpts.map(b => <option key={b} value={b}>{b}</option>)}
-          </select>
-          <input className="input w-auto" type="month" value={filters.bulan} placeholder="Filter bulan"
-            onChange={e => setFilters(f=>({...f,bulan:e.target.value}))}/>
-          <input className="input w-auto" type="date" value={filters.tgl_dari} placeholder="Dari tanggal"
-            onChange={e => setFilters(f=>({...f,tgl_dari:e.target.value}))}/>
-          <input className="input w-auto" type="date" value={filters.tgl_sampai} placeholder="Sampai tanggal"
-            onChange={e => setFilters(f=>({...f,tgl_sampai:e.target.value}))}/>
-          <button className="btn btn-primary btn-sm" onClick={() => load(filters)}>
-            <Search size={13}/> Terapkan
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={() => { const f={no_lhp:'',blok:'',bulan:'',tgl_dari:'',tgl_sampai:'',status:'semua'}; setFilters(f); load(f) }}>
-            Reset
-          </button>
+          <span className="text-xs" style={{ color:'var(--c-text3)' }}>Penyaring lain di panel kiri.</span>
+          {loading && <RefreshCw size={13} className="animate-spin" style={{ color: 'var(--c-text3)' }}/>}
         </div>
 
         {/* Penandatangan Export */}
@@ -2235,12 +2212,14 @@ export default function LHPPage() {
   const [editRec,      setEditRec]      = useState<LhpBatang | null>(null)
   const konfirmasi = useConfirm()
 
-  // Stats KPI (semua status non-void)
+  // KPI ikut penyaring panel kiri (urutan tabel tidak memengaruhi angka)
+  const { sort: _s, dir: _d, ...saringKpi } = filter
+  const kunciKpi = JSON.stringify(saringKpi)
   useEffect(() => {
-    api.get('/lhp/rekap', { params: { status: 'semua' } })
+    api.get('/lhp/rekap', { params: saringKpi })
       .then(r => { setStats(r.data?.summary); setRekapKpi(r.data) })
       .catch(() => {})
-  }, [])
+  }, [kunciKpi]) // eslint-disable-line react-hooks/exhaustive-deps -- saringKpi berubah tiap render; kuncinya yang dipantau
 
   // Stats pending LHC
   useEffect(() => {
@@ -2295,12 +2274,12 @@ export default function LHPPage() {
   ], [tab, pg.page, hasRole, lhcCount, filter])
 
   // Penyaring menetap di panel kiri supaya tabel memakai seluruh lebar layar.
-  // panel hanya untuk tab Data: tab lain punya penyaringnya sendiri di isi halaman
+  // panel untuk tab Data & Rekapitulasi (penyaring yang sama); tab lain punya penyaringnya sendiri
   const KOSONG_LHP = { q:'', blok:'', kelompok:'', sortimen:'', kelompok_diameter:'', status:'AKTIF', sort:'id_kayu', dir:'asc', tgl_dari:'', tgl_sampai:'' }
   const setF = (k: string) => (v: string) => setFilter(f => ({ ...f, [k]: v }))
   const nAktif = [filter.q, filter.blok, filter.kelompok, filter.sortimen, filter.kelompok_diameter,
     filter.status !== 'AKTIF', filter.tgl_dari || filter.tgl_sampai].filter(Boolean).length
-  usePanelSamping(tab === 'data' ? (
+  usePanelSamping(tab === 'data' || tab === 'rekap' ? (
     <>
       <GrupPanel label="Pencarian" aktif={filter.q ? 1 : 0}>
         <KotakCari value={filter.q} onCari={v => setF('q')(v.trim())} placeholder="ID batang, barcode, no. LHP…" />
@@ -2411,7 +2390,7 @@ export default function LHPPage() {
   return (
     <div className="page-enter space-y-3">
       <KpiStrip items={[
-        { label: 'Total Batang', ikon: Package, warna: 'var(--c-accent2)', nilai: fmt(stats?.total_batang), sub: 'semua produksi',
+        { label: 'Total Batang', ikon: Package, warna: 'var(--c-accent2)', nilai: fmt(stats?.total_batang), sub: nAktif ? 'sesuai penyaring' : 'semua produksi',
           rincian: [rincianBV(rekapKpi?.per_diameter, 'kelompok_diameter', 'Kelas diameter')] },
         { label: 'Total Volume', nilai: `${fmtV(stats?.total_volume)} m³`, sub: 'diproduksi',
           rincian: [rincianBV(rekapKpi?.per_kelompok, 'kelompok_jenis', 'Kelompok', { nama: v => labelOpsi(OPSI_KELOMPOK, String(v ?? '')) })] },
@@ -2438,7 +2417,7 @@ export default function LHPPage() {
         />
       )}
 
-      {tab === 'rekap'      && <RekapLHPPanel />}
+      {tab === 'rekap'      && <RekapLHPPanel saring={saringKpi} />}
       {tab === 'stok'       && <StokKayuPanel />}
       {tab === 'bucking'    && <BuckingPage embedded />}
       {tab === 'stapel_lhp' && <StapelLHPPanel canEdit={hasRole('operator')} />}

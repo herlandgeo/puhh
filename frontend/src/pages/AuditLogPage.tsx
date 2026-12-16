@@ -163,9 +163,13 @@ export default function AuditLogPage() {
 
   useEffect(() => {
     api.get('/audit/tables').then(r => setTables(r.data)).catch(() => {})
-    api.get('/audit/stats').then(r => setStats(r.data)).catch(() => {})
   }, [])
-  useEffect(() => { load(1) }, [filters]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
+  useEffect(() => {
+    load(1)
+    // ringkasan ikut penyaring panel kiri
+    const { per_page: _pp, ...saring } = filters
+    api.get('/audit/stats', { params: saring }).then(r => setStats(r.data)).catch(() => {})
+  }, [filters]) // eslint-disable-line react-hooks/exhaustive-deps -- fungsi muat hanya membaca nilai di daftar ini
 
   const resetFilter = () => {
     setFilters({ q:'', tabel:'', aksi:'', tgl_dari:'', tgl_sampai:'', per_page:50 })
