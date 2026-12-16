@@ -83,7 +83,8 @@ fn kolom(rows: &Value, k: &str) -> Value {
 
 // ── daftar & opsi ──────────────────────────────────────────
 
-/// Filter bersama daftar dan rekap: blok, kelompok, diameter, kontraktor, TPn, tanggal.
+/// Penyaring panel kiri, SATU untuk daftar, rekapitulasi, dan ekspor/pratinjau: blok, kelompok,
+/// diameter, sortimen, kontraktor, TPn, tanggal, status LHP/Buku Ukur, pencarian.
 fn saring_dasar(a: &HashMap<String, String>, p: &mut Param, w: &mut Vec<String>) {
     let blok = arg(a, "blok");
     let kelompok = arg(a, "kelompok");
@@ -121,10 +122,6 @@ fn saring_dasar(a: &HashMap<String, String>, p: &mut Param, w: &mut Vec<String>)
     if !tgl_sampai.is_empty() {
         w.push(format!("tanggal_pengukuran<={}::date", p.ikat_str(tgl_sampai)));
     }
-}
-
-/// Penyaring status LHP / Buku Ukur: dipakai daftar DAN rekap, supaya rekapitulasi ikut tersaring.
-fn saring_status(a: &HashMap<String, String>, w: &mut Vec<String>) {
     if matches!(arg(a, "belum_lhp"), "1" | "true" | "True") {
         w.push("COALESCE(status_lhp,'BELUM_LHP') <> 'SUDAH_LHP'".to_string());
     }
@@ -135,6 +132,11 @@ fn saring_status(a: &HashMap<String, String>, w: &mut Vec<String>) {
         // sama dengan pemeriksaan trigger trg_lhp_wajib_bu (tak peka huruf)
         w.push("EXISTS (SELECT 1 FROM t_buku_ukur b WHERE UPPER(b.id_batang) = UPPER(id_kayu))".to_string());
     }
+    let search = arg(a, "q").trim();
+    if !search.is_empty() {
+        let n = p.ikat(Some(format!("%{search}%")));
+        w.push(format!("(jenis ILIKE {n} OR petak ILIKE {n} OR id_kayu ILIKE {n} OR kode_blok ILIKE {n})"));
+    }
 }
 
 async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
@@ -142,16 +144,10 @@ async fn daftar(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let belum_lhp = matches!(arg(&a, "belum_lhp"), "1" | "true" | "True");
     // pilihan "Buat LHP dari Pengukuran" memuat semua calon sekaligus (dulu ≤ 50 halaman × 200 berurutan)
     let per_page = arg_int(&a, "per_page", 50)?.clamp(10, if belum_lhp { 10_000 } else { 200 });
-    let search = arg(&a, "q").trim();
 
     let mut p = Param::default();
     let mut w: Vec<String> = Vec::new();
     saring_dasar(&a, &mut p, &mut w);
-    saring_status(&a, &mut w);
-    if !search.is_empty() {
-        let n = p.ikat(Some(format!("%{search}%")));
-        w.push(format!("(jenis ILIKE {n} OR petak ILIKE {n} OR id_kayu ILIKE {n} OR kode_blok ILIKE {n})"));
-    }
     let wstr = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
 
     let sql_n = format!("SELECT COUNT(*) AS n FROM t_lhc_pengukuran {wstr}");
@@ -537,7 +533,6 @@ async fn rekap(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Hasil {
     let mut p = Param::default();
     let mut w: Vec<String> = Vec::new();
     saring_dasar(&a, &mut p, &mut w);
-    saring_status(&a, &mut w);
     let wstr = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
     let w_bulan = if w.is_empty() {
         "WHERE tanggal_pengukuran IS NOT NULL".to_string()
@@ -1004,11 +999,6 @@ async fn export(_u: AuthUser, State(s): State<AppState>, Query(a): Q) -> Result<
     let mut p = Param::default();
     let mut w: Vec<String> = Vec::new();
     saring_dasar(&a, &mut p, &mut w);
-    let search = arg(&a, "q").trim();
-    if !search.is_empty() {
-        let n = p.ikat(Some(format!("%{search}%")));
-        w.push(format!("(jenis ILIKE {n} OR petak ILIKE {n} OR id_kayu ILIKE {n} OR kode_blok ILIKE {n})"));
-    }
     let wstr = if w.is_empty() { String::new() } else { format!("WHERE {}", w.join(" AND ")) };
     let sql_q = format!(
         "SELECT id_kayu, id_barcode, COALESCE(tanggal_pengukuran::text,'') AS tanggal_pengukuran, kode_blok, petak,

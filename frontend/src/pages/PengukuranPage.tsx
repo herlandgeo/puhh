@@ -406,128 +406,25 @@ function HapusBulkPanel({ onSuccess, onClose }: { onSuccess: (...args: any[]) =>
 // ══════════════════════════════════════════════════════════
 // PANEL REKAPITULASI
 // ══════════════════════════════════════════════════════════
-function rekapBulanOptions() {
-  const now = new Date()
-  const opts = []
-  for (let i = 0; i < 24; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
-    const val = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`
-    const lbl = fmtBulanPanjang(d)
-    opts.push({ val, lbl })
-  }
-  return opts
-}
-const REKAP_BULAN_OPTS = rekapBulanOptions()
-
-function RekapPanel({ blokFilter, blokOpts, belumLhpAwal, belumBukuAwal }: { blokFilter: string; blokOpts: string[]; belumLhpAwal: boolean; belumBukuAwal: boolean }) {
-  // blok & status dipilih di sini (panel kiri hanya untuk tab Data); awalnya ikut pilihan tab Data
-  const [blok,       setBlok]      = useState(blokFilter)
-  const [belumLhp,   setBelumLhp]  = useState(belumLhpAwal)
-  const [belumBuku,  setBelumBuku] = useState(belumBukuAwal)
-  const [rekap,      setRekap]     = useState<Rec | null>(null)
-  const [loading,    setLoading]   = useState(true)
-  const [mode,       setMode]      = useState('bulan')   // 'bulan' | 'rentang'
-  const [bulan,      setBulan]     = useState('')
-  const [tglDari,    setTglDari]   = useState('')
-  const [tglSampai,  setTglSampai] = useState('')
-  const [kelompok,   setKelompok]  = useState('')
-
-  const buildParams = useCallback(() => {
-    const params: Rec = { blok }
-    if (kelompok) params.kelompok = kelompok
-    if (belumLhp) params.belum_lhp = '1'
-    if (belumBuku) params.belum_buku_ukur = '1'
-    if (mode === 'bulan' && bulan) {
-      const [y, m] = bulan.split('-')
-      const lastDay = new Date(Number(y), Number(m), 0).getDate()
-      params.tgl_dari   = `${bulan}-01`
-      params.tgl_sampai = `${bulan}-${String(lastDay).padStart(2,'0')}`
-    } else if (mode === 'rentang') {
-      if (tglDari)   params.tgl_dari   = tglDari
-      if (tglSampai) params.tgl_sampai = tglSampai
-    }
-    return params
-  }, [blok, mode, bulan, tglDari, tglSampai, kelompok, belumLhp, belumBuku])
+// Rekapitulasi memakai penyaring panel kiri yang SAMA dengan tab Data (satu penyaring, satu hasil).
+function RekapPanel({ filters }: { filters: Rec }) {
+  const [rekap,   setRekap]   = useState<Rec | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const load = useCallback(() => {
     setLoading(true)
-    api.get('/pengukuran/rekap', { params: buildParams() })
+    api.get('/pengukuran/rekap', { params: filters })  // per_page diabaikan rekap
       .then(r => setRekap(r.data))
       .catch(() => {})
       .finally(() => setLoading(false))
-  }, [buildParams])
+  }, [filters])
 
   useEffect(() => { load() }, [load])
 
-  const handleReset = () => {
-    setBulan(''); setTglDari(''); setTglSampai(''); setKelompok(''); setBlok(''); setBelumLhp(false); setBelumBuku(false)
-  }
-
-  const hasFilter = bulan || tglDari || tglSampai || kelompok || blok || belumLhp || belumBuku
   const s = rekap?.summary
 
   return (
     <div className="space-y-4">
-      {/* Filter */}
-      <div className="card p-4 space-y-3">
-        {/* Mode toggle */}
-        <div className="flex items-center gap-3 flex-wrap">
-          <select className="input w-auto text-sm" value={blok} onChange={e => setBlok(e.target.value)}>
-            <option value="">Semua blok RKT</option>
-            {blokOpts.map(b => <option key={b} value={b}>{b}</option>)}
-          </select>
-          <div className="flex gap-1 rounded-lg overflow-hidden text-xs" style={{ border: '1px solid var(--c-border)' }}>
-            {[['bulan','Per Bulan'],['rentang','Rentang Tanggal']].map(([val, lbl]) => (
-              <button key={val} onClick={() => setMode(val)}
-                className={`px-3 py-1.5 font-medium transition-colors ${mode === val ? 'bg-[var(--c-accent)] text-white' : 'text-[var(--c-text2)] hover:text-[var(--c-text)]'}`}>
-                {lbl}
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-1 rounded-lg overflow-hidden text-xs" style={{ border: '1px solid var(--c-border)' }}>
-            {['', 'Meranti', 'RC'].map(k => (
-              <button key={k} onClick={() => setKelompok(k)}
-                className={`px-3 py-1.5 font-medium transition-colors ${kelompok === k ? 'bg-[var(--c-accent)] text-white' : 'text-[var(--c-text2)] hover:text-[var(--c-text)]'}`}>
-                {k || 'Semua'}
-              </button>
-            ))}
-          </div>
-          <label className="flex items-center gap-1.5 text-xs cursor-pointer">
-            <input type="checkbox" checked={belumLhp} onChange={() => setBelumLhp(v => !v)}/> Belum LHP
-          </label>
-          <label className="flex items-center gap-1.5 text-xs cursor-pointer">
-            <input type="checkbox" checked={belumBuku} onChange={() => setBelumBuku(v => !v)}/> Belum Buku Ukur
-          </label>
-          {hasFilter && (
-            <button onClick={handleReset} className="btn btn-secondary btn-sm">Reset</button>
-          )}
-          {loading && <RefreshCw size={13} className="animate-spin" style={{ color: 'var(--c-text3)' }}/>}
-        </div>
-
-        {/* Date inputs */}
-        {mode === 'bulan' ? (
-          <div className="flex items-center gap-2 flex-wrap">
-            <select className="input w-auto text-sm" value={bulan} onChange={e => setBulan(e.target.value)}>
-              <option value="">- Semua Bulan -</option>
-              {REKAP_BULAN_OPTS.map(o => <option key={o.val} value={o.val}>{o.lbl}</option>)}
-            </select>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 flex-wrap">
-            <div>
-              <label className="label">Dari Tanggal</label>
-              <input type="date" className="input text-sm" value={tglDari}
-                onChange={e => setTglDari(e.target.value)}/>
-            </div>
-            <div>
-              <label className="label">Sampai Tanggal</label>
-              <input type="date" className="input text-sm" value={tglSampai}
-                onChange={e => setTglSampai(e.target.value)}/>
-            </div>
-          </div>
-        )}
-      </div>
-
       {loading ? (
         <div className="card p-8 text-center">
           <Spinner size={32} className="ld-tengah mb-2" />
@@ -1897,8 +1794,8 @@ export default function PengukuranPage() {
   const setTgl = (k: 'tgl_dari' | 'tgl_sampai') => (v: string) => { setQuickTahun(''); setQuickBulan(''); setF(k)(v) }
   const nAktif = [filters.q, filters.blok, filters.tpn, filters.kelompok, filters.sortimen, filters.kel_diam, filters.kontraktor,
     filters.belum_buku_ukur, filters.belum_lhp, filters.tgl_dari || filters.tgl_sampai].filter(Boolean).length
-  // panel hanya untuk tab Data: Rekap, Buku Ukur & Stapel punya penyaringnya sendiri
-  usePanelSamping(tab === 'data' ? (
+  // panel untuk tab Data & Rekapitulasi (penyaring yang sama); Buku Ukur & Stapel punya penyaringnya sendiri
+  usePanelSamping(tab === 'data' || tab === 'rekap' ? (
     <>
       <GrupPanel label="Pencarian" aktif={filters.q ? 1 : 0}>
         <KotakCari value={filters.q} onCari={setF('q')} placeholder="ID, jenis, petak, blok…" />
@@ -2014,8 +1911,7 @@ export default function PengukuranPage() {
       )}
 
       {/* ── TAB REKAP ── */}
-      {tab === 'rekap' && <RekapPanel blokFilter={filters.blok} blokOpts={opts.blok || []}
-        belumLhpAwal={!!filters.belum_lhp} belumBukuAwal={!!filters.belum_buku_ukur} />}
+      {tab === 'rekap' && <RekapPanel filters={filters} />}
 
       {/* ── TAB BUKU UKUR ── */}
       {tab === 'buku_ukur' && <BukuUkurPanel canEdit={hasRole('operator')} />}
