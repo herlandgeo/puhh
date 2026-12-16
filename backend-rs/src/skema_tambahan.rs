@@ -409,7 +409,15 @@ pub async fn pastikan(pool: &PgPool) {
         return;
     }
     let mut gagal = false;
-    for q in SQL {
+    // Jalur cepat: semua pernyataan dalam SATU perjalanan (basis data jauh; biasanya semuanya sudah
+    // terpasang dan hanya no-op IF NOT EXISTS). Satu pesan simple-query = satu transaksi implisit,
+    // jadi bila satu gagal semuanya batal dan diulang satu per satu seperti dulu (galat per pernyataan).
+    // Kunci semua tabel ditahan sampai batch selesai: jangan menunggu tabel yang sedang dipakai
+    // (m_user ikut terkunci = login tertahan); kehabisan waktu = pindah ke jalur satu per satu.
+    let batch = format!("SELECT set_config('lock_timeout', '2s', true);\n{}", SQL.join(";\n"));
+    let cepat = sqlx::raw_sql(&batch).execute(pool).await.is_ok();
+    let satu_per_satu: &[&str] = if cepat { &[] } else { SQL };
+    for q in satu_per_satu {
         if let Err(e) = sqlx::raw_sql(q).execute(pool).await {
             gagal = true;
             crate::db::catat_galat(&format!("skema 0064: {e}"));
