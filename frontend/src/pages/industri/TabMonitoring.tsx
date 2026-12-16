@@ -123,7 +123,7 @@ function MonitoringPerTpk({ tpkList }: { tpkList: string[] }) {
           <thead><tr>
             <th>TPK</th><th>Jenis Produksi</th>
             <th style={th}>Saldo Awal (m³)</th><th style={th}>Produksi (m³)</th>
-            <th style={th}>Terjual (m³)</th><th style={th}>Stok Siap Jual (m³)</th>
+            <th style={th}>Terjual (m³)</th><th style={th}>Stok (m³)</th>
             <th style={th}>Dikirim DKDS → Sisa (m³)</th><th style={th}>Rendemen</th>
           </tr></thead>
           <tbody>
