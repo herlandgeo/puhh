@@ -71,6 +71,7 @@ SELECT
        FROM t_plugin_pengajuan p LEFT JOIN m_plugin_app a ON a.id = p.plugin_id
       WHERE p.diajukan_oleh = NULLIF($2, '')::int AND p.status IN ('disetujui','ditolak')
         AND p.diputus_pada > NOW() - INTERVAL '14 days'
+        AND p.diputus_oleh IS DISTINCT FROM p.diajukan_oleh  -- diputus sendiri: tak perlu dikabari
       ORDER BY p.diputus_pada DESC LIMIT 20) x) AS diputus,
   CASE WHEN $3::bool THEN (SELECT COUNT(*) FROM t_lhc_pengukuran
      WHERE status_lhp = 'BELUM_LHP' AND tanggal_pengukuran < (NOW() AT TIME ZONE 'Asia/Makassar')::date - 30)::int END AS ukur_lama,
@@ -96,6 +97,7 @@ SELECT
        FROM t_persetujuan t
       WHERE t.diajukan_oleh = NULLIF($2, '')::int AND t.status IN ('disetujui','ditolak','gagal')
         AND t.diputus_pada > NOW() - INTERVAL '14 days'
+        AND t.diputus_oleh IS DISTINCT FROM t.diajukan_oleh
       ORDER BY t.diputus_pada DESC LIMIT 20) x) AS setuju_diputus";
 
 async fn notifikasi(u: AuthUser, State(s): State<AppState>) -> Hasil {

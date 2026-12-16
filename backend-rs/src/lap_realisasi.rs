@@ -198,6 +198,18 @@ fn sumifs(r1: u32, kriteria: &str, jenis: &str) -> String {
     format!("=SUMIFS($C{r1}:$Z{r1},$C$3:$Z$3,{kriteria},$C$4:$Z$4,\"{jenis}\")")
 }
 
+/// Hasil tersimpan kolom ringkasan (pratinjau tidak menghitung kriteria `"<="&bulan`).
+fn nilai_ring(p: &P, off: u16, j: usize) -> f64 {
+    match (off, j) {
+        (0, 0) => p.bl_btg as f64,
+        (0, _) => p.bln_lalu,
+        (2, 0) => p.bi_btg as f64,
+        (2, _) => p.bln_ini,
+        (_, 0) => p.sd_btg as f64,
+        _ => p.sd,
+    }
+}
+
 fn seksi(ws: &mut Worksheet, judul: &str, g: &Grup, top: u32, ba: usize) -> Result<u32, XlsxError> {
     let abu = 0xB0B8C4;
     let navy = 0x1E3A5F;
@@ -252,7 +264,7 @@ fn seksi(ws: &mut Worksheet, judul: &str, g: &Grup, top: u32, ba: usize) -> Resu
         }
         for (off, kriteria, fill) in &ring {
             for (j, (jenis, fmt)) in [("Btg", nf), ("m3", vf)].iter().enumerate() {
-                tulis(ws, r, C_RING + off + j as u16, V::R(&sumifs(r + 1, kriteria, jenis)), &isi().angka(fmt).latar(*fill))?;
+                tulis(ws, r, C_RING + off + j as u16, V::RN(&sumifs(r + 1, kriteria, jenis), nilai_ring(p, *off, j)), &isi().angka(fmt).latar(*fill))?;
             }
         }
         r += 1;
@@ -268,13 +280,14 @@ fn seksi(ws: &mut Worksheet, judul: &str, g: &Grup, top: u32, ba: usize) -> Resu
             if g.rows.is_empty() {
                 tulis(ws, r, col, V::N(0.0), &tot().angka(fmt))?;
             } else {
-                tulis(ws, r, col, V::R(&format!("=SUM({cl}{}:{cl}{})", r_awal + 1, r_akhir)), &tot().angka(fmt))?;
+                let n = if off == 0 { g.total.batang[m as usize] as f64 } else { g.total.bulan[m as usize] };
+                tulis(ws, r, col, V::RN(&format!("=SUM({cl}{}:{cl}{})", r_awal + 1, r_akhir), n), &tot().angka(fmt))?;
             }
         }
     }
     for (off, kriteria, _) in &ring {
         for (j, (jenis, fmt)) in [("Btg", nf), ("m3", vf)].iter().enumerate() {
-            tulis(ws, r, C_RING + off + j as u16, V::R(&sumifs(r + 1, kriteria, jenis)), &tot().angka(fmt))?;
+            tulis(ws, r, C_RING + off + j as u16, V::RN(&sumifs(r + 1, kriteria, jenis), nilai_ring(&g.total, *off, j)), &tot().angka(fmt))?;
         }
     }
     Ok(r + 2)

@@ -872,6 +872,10 @@ impl<'a> Hitung<'a> {
 
     fn jumlah_bersyarat(&mut self, nama: &str, isi: &str, dalam: u32) -> Option<f64> {
         let arg: Vec<&str> = isi.split(',').collect();
+        // kriteria perbandingan/sambungan ("<="&5) tak dihitung di sini: jatuh ke hasil tersimpan
+        if arg.iter().any(|a| a.contains('&') || a.trim_start_matches('"').starts_with(['<', '>', '='])) {
+            return None;
+        }
         if nama == "SUMIFS" && arg.len() >= 5 && arg.len() % 2 == 1 {
             let sel_jumlah = Self::daftar_sel(arg[0])?;
             let mut pasangan = Vec::new();
@@ -1502,5 +1506,19 @@ mod tests {
         ws.write_formula(2, 0, "=3333+3333").unwrap();
         let h = xlsx_ke_html(&wb.save_to_buffer().unwrap(), "").unwrap();
         assert!(h.contains("=1111+1111") && h.contains("=SUM(A1:ZZZ99999999)") && h.contains("6.666"));
+    }
+
+    #[test]
+    fn sumifs_kriteria_perbandingan_pakai_hasil_tersimpan() {
+        use rust_xlsxwriter::Formula;
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        let ws = wb.add_worksheet();
+        for (c, n) in [(0u16, 1.0), (1, 2.0)] {
+            ws.write_number(0, c, n).unwrap();
+            ws.write_number(1, c, 4321.0).unwrap();
+        }
+        ws.write_formula(2, 0, Formula::new("=SUMIFS(A2:B2,A1:B1,\"<=\"&2)").set_result("8642")).unwrap();
+        let h = xlsx_ke_html(&wb.save_to_buffer().unwrap(), "").unwrap();
+        assert!(h.contains("8.642"), "kolom s.d bulan ini kosong di pratinjau");
     }
 }
