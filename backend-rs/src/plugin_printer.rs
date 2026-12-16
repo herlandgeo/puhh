@@ -213,7 +213,19 @@ mod bt {
         if let Some(s) = p.get(port).filter(|s| s.hidup.load(Ordering::Relaxed)) {
             return Ok(s.clone());
         }
-        let f = std::fs::OpenOptions::new().read(true).write(true).open(format!(r"\\.\{port}")).map_err(|e| format!("{port} gagal dibuka ({e})"))?;
+        // sambungan mati: lepas pegangan tulisnya dulu. Port COM hanya boleh dibuka sekali dan benang
+        // pembaca lama baru melepas salinannya setelah batas baca (500 ms), jadi buka diulang sebentar.
+        p.remove(port);
+        let buka = || std::fs::OpenOptions::new().read(true).write(true).open(format!(r"\\.\{port}"));
+        let mut f = buka();
+        for _ in 0..4 {
+            if f.is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            f = buka();
+        }
+        let f = f.map_err(|e| format!("{port} gagal dibuka ({e})"))?;
         // baca: kembali segera bila ada data, paling lama 500 ms bila kosong; tulis: paling lama 15 dtk
         let t = CommTimeouts { baca_jeda: u32::MAX, baca_kali: u32::MAX, baca_tetap: 500, tulis_kali: 0, tulis_tetap: 15_000 };
         if unsafe { SetCommTimeouts(f.as_raw_handle(), &t) } == 0 {

@@ -49,22 +49,20 @@ pub const SQL_SKEMA: &str = "CREATE TABLE IF NOT EXISTS t_mutasi_kontrak (
 ALTER TABLE t_mutasi_kontrak ADD COLUMN IF NOT EXISTS id_pp_asal INTEGER REFERENCES m_customer_perpanjangan(id) ON DELETE SET NULL;
 ALTER TABLE t_mutasi_kontrak ADD COLUMN IF NOT EXISTS id_pp_tujuan INTEGER REFERENCES m_customer_perpanjangan(id) ON DELETE SET NULL;
 ALTER TABLE t_mutasi_kontrak DROP CONSTRAINT IF EXISTS t_mutasi_kontrak_check;
-DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname IN ('t_mutasi_kontrak_tahap_beda','t_mutasi_kontrak_beda')) THEN
-    ALTER TABLE t_mutasi_kontrak ADD CONSTRAINT t_mutasi_kontrak_tahap_beda
-      CHECK (id_po_asal <> id_po_tujuan OR id_pp_asal IS DISTINCT FROM id_pp_tujuan);
-  END IF;
-END $$;
--- 0075: lintas kelompok (sisa RC -> Meranti); tahap sama boleh bila kelompoknya berbeda
+-- 0075: lintas kelompok (sisa RC -> Meranti); tahap sama boleh bila kelompoknya berbeda.
+-- Nama batasan sengaja tetap t_mutasi_kontrak_tahap_beda: server <= 3.0.15 memasangnya lagi (versi ketat) saat
+-- mulai bila nama itu tidak ada, dan memblokir mutasi lintas kelompok. Ganti isinya bila belum versi longgar.
 ALTER TABLE t_mutasi_kontrak ADD COLUMN IF NOT EXISTS kelompok_tujuan TEXT CHECK (kelompok_tujuan IN ('Meranti','RC'));
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 't_mutasi_kontrak_beda') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 't_mutasi_kontrak_tahap_beda'
+                   AND pg_get_constraintdef(oid) LIKE '%kelompok_tujuan%') THEN
     ALTER TABLE t_mutasi_kontrak DROP CONSTRAINT IF EXISTS t_mutasi_kontrak_tahap_beda;
-    ALTER TABLE t_mutasi_kontrak ADD CONSTRAINT t_mutasi_kontrak_beda
+    ALTER TABLE t_mutasi_kontrak ADD CONSTRAINT t_mutasi_kontrak_tahap_beda
       CHECK (id_po_asal <> id_po_tujuan OR id_pp_asal IS DISTINCT FROM id_pp_tujuan
              OR COALESCE(kelompok_tujuan, kelompok) <> kelompok);
   END IF;
 END $$;
+ALTER TABLE t_mutasi_kontrak DROP CONSTRAINT IF EXISTS t_mutasi_kontrak_beda;
 CREATE INDEX IF NOT EXISTS ix_mutasi_kontrak_asal ON t_mutasi_kontrak (id_po_asal);
 CREATE INDEX IF NOT EXISTS ix_mutasi_kontrak_tujuan ON t_mutasi_kontrak (id_po_tujuan);
 DO $$ BEGIN
