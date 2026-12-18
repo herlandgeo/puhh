@@ -286,10 +286,12 @@ async fn sync_blok(u: AuthUser, State(s): State<AppState>) -> Hasil {
 }
 
 /// Semua tabel yang menyimpan kode blok; blok hanya boleh dihapus bila tak satu pun memakainya.
-const TABEL_BERBLOK: [&str; 15] = [
-    "t_lhc", "t_lhc_pengukuran", "t_lhp_batang", "t_penarikan_kayu", "t_klaim_penarikan", "t_tidak_diukur",
-    "t_lapor_sipashut", "t_laporan_harian", "t_realisasi_luas_petak", "m_luas_petak", "m_rencana_operasional",
-    "m_tpn", "m_petak", "m_customer_po_blok", "m_customer_perpanjangan_blok",
+const TABEL_BERBLOK: [(&str, &str); 15] = [
+    ("t_lhc", "LHC"), ("t_lhc_pengukuran", "Pengukuran"), ("t_lhp_batang", "LHP"), ("t_penarikan_kayu", "Penarikan"),
+    ("t_klaim_penarikan", "Klaim Penarikan"), ("t_tidak_diukur", "Tidak Diukur"), ("t_lapor_sipashut", "Lapor SIPASHUT"),
+    ("t_laporan_harian", "Laporan Harian"), ("t_realisasi_luas_petak", "Realisasi Luas Petak"), ("m_luas_petak", "Luas Petak"),
+    ("m_rencana_operasional", "Rencana Operasional"), ("m_tpn", "TPn"), ("m_petak", "Batas Petak"),
+    ("m_customer_po_blok", "Blok PO Pembeli"), ("m_customer_perpanjangan_blok", "Blok Perpanjangan PO"),
 ];
 
 async fn hapus_blok(u: AuthUser, State(s): State<AppState>, Path(kode): Path<String>) -> Hasil {
@@ -298,13 +300,13 @@ async fn hapus_blok(u: AuthUser, State(s): State<AppState>, Path(kode): Path<Str
     let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
     let q = TABEL_BERBLOK
         .iter()
-        .map(|t| format!("SELECT '{t}' AS tabel WHERE EXISTS (SELECT 1 FROM {t} WHERE LOWER(TRIM(kode_blok))=LOWER(TRIM($1)))"))
+        .map(|(t, nama)| format!("SELECT '{nama}' AS tabel WHERE EXISTS (SELECT 1 FROM {t} WHERE LOWER(TRIM(kode_blok))=LOWER(TRIM($1)))"))
         .collect::<Vec<_>>()
         .join(" UNION ALL ");
     let dipakai = db::semua_di(&mut tx, sqlx::query(&q).bind(&kode)).await?;
     if !dipakai.is_empty() {
         let nama: Vec<&str> = dipakai.iter().filter_map(|r| r.get("tabel").and_then(Value::as_str)).collect();
-        return galat(StatusCode::CONFLICT, &format!("Blok masih punya data, tidak bisa dihapus ({})", nama.join(", ")));
+        return galat(StatusCode::CONFLICT, &format!("Blok tidak bisa dihapus, masih ada datanya di: {}", nama.join(", ")));
     }
     if db::jalankan(&mut tx, sqlx::query("DELETE FROM m_blok_rkt WHERE kode_blok=$1").bind(&kode)).await? == 0 {
         return galat(StatusCode::NOT_FOUND, "Blok tidak ditemukan");
@@ -434,11 +436,15 @@ async fn carry_over(u: AuthUser, State(s): State<AppState>, Path(asal): Path<Str
     )
     .await?;
     // Pengukuran dulu: pencocokan barcodenya membaca pohon yang masih di blok asal.
+    // Ikuti barcode pohonnya; petak pengukuran (sering sub-petak, kadang kode petak lain) hanya dipakai bila pohonnya tak ada di LHC.
     let q = format!(
         "{SQL_POHON_CO} UPDATE t_lhc_pengukuran SET kode_blok=$2
-         WHERE kode_blok=$1 AND (UPPER(TRIM(petak)) = ANY($3)
-            OR UPPER(regexp_replace(TRIM(id_barcode), '\\.\\d+$', '')) IN
-               (SELECT bc FROM lhc WHERE bc <> '' AND petak = ANY($3)))"
+         WHERE kode_blok=$1 AND (
+            UPPER(regexp_replace(TRIM(COALESCE(id_barcode, '')), '\\.\\d+$', '')) IN
+               (SELECT bc FROM lhc WHERE bc <> '' AND petak = ANY($3))
+            OR (UPPER(TRIM(petak)) = ANY($3)
+                AND UPPER(regexp_replace(TRIM(COALESCE(id_barcode, '')), '\\.\\d+$', '')) NOT IN
+                    (SELECT bc FROM lhc WHERE bc <> '')))"
     );
     let diukur = db::jalankan(&mut tx, sqlx::query(&q).bind(&asal).bind(&tujuan).bind(&petak)).await?;
     let q = format!(
@@ -745,23 +751,38 @@ async fn upsert_luas_petak(u: AuthUser, State(s): State<AppState>, Badan(d): Bad
         return salah("Luas rencana harus angka");
     };
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
-    let r = db::satu(
-        &mut c,
-        sqlx::query(
-            "INSERT INTO m_luas_petak (kode_blok, petak, luas_rencana_ha, keterangan, updated_at)
-             VALUES ($1,$2,$3::numeric,$4,NOW())
-             ON CONFLICT (kode_blok, petak) DO UPDATE SET
-                luas_rencana_ha=EXCLUDED.luas_rencana_ha,
-                keterangan=EXCLUDED.keterangan, updated_at=NOW()
-             RETURNING id",
-        )
+    // Edit membawa id: baris ITU yang dipindah. Upsert per (blok, petak) akan meninggalkan baris lama.
+    let id = d.get("id").and_then(Value::as_i64);
+    if let Some(id) = id {
+        let q = sqlx::query("SELECT 1 FROM m_luas_petak WHERE kode_blok=$1 AND petak=$2 AND id<>$3");
+        if db::satu(&mut c, q.bind(&blok).bind(&petak).bind(id as i32)).await?.is_some() {
+            return galat(StatusCode::CONFLICT, "Petak itu sudah ada di blok tersebut; hapus salah satu barisnya");
+        }
+    }
+    let q = if id.is_some() {
+        "UPDATE m_luas_petak SET kode_blok=$1, petak=$2, luas_rencana_ha=$3::numeric,
+                keterangan=$4, updated_at=NOW()
+         WHERE id=$5 RETURNING id"
+    } else {
+        "INSERT INTO m_luas_petak (kode_blok, petak, luas_rencana_ha, keterangan, updated_at)
+         VALUES ($1,$2,$3::numeric,$4,NOW())
+         ON CONFLICT (kode_blok, petak) DO UPDATE SET
+            luas_rencana_ha=EXCLUDED.luas_rencana_ha,
+            keterangan=EXCLUDED.keterangan, updated_at=NOW()
+         RETURNING id"
+    };
+    let mut q = sqlx::query(q)
         .bind(&blok)
         .bind(&petak)
         .bind(repr_float(luas))
-        .bind(teks_atau_none(&d, "keterangan")),
-    )
-    .await?;
-    dibuat(json!({ "ok": true, "id": baris(r)["id"] }))
+        .bind(teks_atau_none(&d, "keterangan"));
+    if let Some(id) = id {
+        q = q.bind(id as i32);
+    }
+    let Some(r) = db::satu(&mut c, q).await? else {
+        return galat(StatusCode::NOT_FOUND, "Data tidak ditemukan");
+    };
+    dibuat(json!({ "ok": true, "id": r["id"] }))
 }
 
 async fn delete_luas_petak(u: AuthUser, State(s): State<AppState>, Path(id): Path<i64>) -> Hasil {

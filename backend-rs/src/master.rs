@@ -58,12 +58,15 @@ async fn list_blok(_u: AuthUser, State(s): State<AppState>) -> Hasil {
     // Satu kueri agregat, bukan dua kueri per blok (tiap kueri ke Supabase ±0,5–2,5 dtk).
     let sql = format!(
         "SELECT b.*,
+               COALESCE(p.pohon_lhc, 0)  AS pohon_lhc,
                COALESCE(l.lhc_total, 0)  AS lhc_total,
                COALESCE(l.lhc_belum, 0)  AS lhc_belum,
                COALESCE(l.lhc_sudah, 0)  AS lhc_sudah,
                COALESCE(h.lhp_total, 0)  AS lhp_total,
                COALESCE(h.lhp_volume, 0) AS lhp_volume
         FROM m_blok_rkt b
+        LEFT JOIN (SELECT kode_blok, COUNT(*) AS pohon_lhc FROM t_lhc GROUP BY kode_blok) p
+               ON p.kode_blok = b.kode_blok
         LEFT JOIN (
             SELECT kode_blok,
                    COUNT(*)                                          AS lhc_total,
