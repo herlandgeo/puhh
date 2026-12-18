@@ -4,35 +4,20 @@
  * Daftar perintahnya diambil dari config/nav.js, jadi menu yang ditambah di
  * sana otomatis bisa dicari di sini dan hak aksesnya ikut dihormati
  * (canSeeNav). Jangan menulis daftar layar kedua di berkas ini.
+ *
+ * Selain layar, palet memuat perintah pita halaman yang sedang terbuka
+ * (`usePitaHalaman`), layar yang terakhir dibuka (naik ke atas), dan pintasan
+ * Lacak Kayu bila yang diketik tampak seperti ID/barcode/No. SKSHHK.
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, CornerDownLeft, LogOut, type LucideIcon } from 'lucide-react'
+import { Search, CornerDownLeft, LogOut, Route } from 'lucide-react'
 import { ALL_NAV, canSeeNav } from '../config/nav'
 import { useAuth } from '../hooks/useAuth'
+import { useGrupHalaman } from './PitaPerintah'
+import { perintahPita, bacaTerakhir, catatTerakhir, urutTerakhir, layakLacak, saring, type ItemPerintah } from '../utils/perintah'
 
-/** Cocokkan kata kunci secara longgar: "pjl" cocok dengan "Penjualan". */
-export interface Perintah {
-  kunci: string
-  label: string
-  jalur: string
-  ikon?: LucideIcon
-  jalan: () => void
-}
-
-function cocok(teks: string, cari: string): boolean {
-  const t = teks.toLowerCase()
-  const c = cari.trim().toLowerCase()
-  if (!c) return true
-  if (t.includes(c)) return true
-  let i = 0
-  for (const huruf of c) {
-    i = t.indexOf(huruf, i)
-    if (i === -1) return false
-    i += 1
-  }
-  return true
-}
+export type Perintah = ItemPerintah
 
 /**
  * `daftar` opsional: kalau diisi, perintahnya diambil dari situ (dipakai
@@ -45,6 +30,8 @@ export default function CariPerintah({ daftar = null }: { daftar?: Perintah[] | 
   const daftarRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const { user, can, hasRole, logout } = useAuth()
+  const grupPita = useGrupHalaman()
+  const [terakhir, setTerakhir] = useState<string[]>(bacaTerakhir)
 
   useEffect(() => {
     const tekan = (e: globalThis.KeyboardEvent) => {
@@ -64,8 +51,11 @@ export default function CariPerintah({ daftar = null }: { daftar?: Perintah[] | 
     }
   }, [])
 
+  const bolehLacak = !daftar && ALL_NAV.some(it => it.to === '/lacak-kayu' && canSeeNav(it, { user, can, hasRole }))
+
   const perintah = useMemo<Perintah[]>(() => {
-    if (daftar) return daftar
+    const pita = perintahPita(grupPita)
+    if (daftar) return [...pita, ...daftar]
     const layar = ALL_NAV
       .filter(it => canSeeNav(it, { user, can, hasRole }))
       .map(it => ({
@@ -80,12 +70,19 @@ export default function CariPerintah({ daftar = null }: { daftar?: Perintah[] | 
     const lain: Perintah[] = [
       { kunci: 'keluar', label: 'Keluar', jalur: 'Akun', ikon: LogOut, jalan: logout },
     ]
-    return [...layar, ...lain]
-  }, [daftar, user, can, hasRole, navigate, logout])
+    return [...pita, ...urutTerakhir([...layar, ...lain], terakhir)]
+  }, [daftar, grupPita, terakhir, user, can, hasRole, navigate, logout])
 
-  const hasil = useMemo(
-    () => perintah.filter(p => cocok(p.label + ' ' + p.jalur, q)).slice(0, 12),
-    [perintah, q])
+  const hasil = useMemo(() => {
+    const cocokan = saring(perintah, q)
+    if (!bolehLacak || !layakLacak(q)) return cocokan.slice(0, 12)
+    const cari = q.trim()
+    const lacak: Perintah = {
+      kunci: 'lacak', label: `Lacak "${cari}"`, jalur: 'Lacak Kayu', ikon: Route,
+      jalan: () => navigate(`/lacak-kayu?q=${encodeURIComponent(cari)}`),
+    }
+    return [lacak, ...cocokan].slice(0, 12)
+  }, [perintah, q, bolehLacak, navigate])
 
   useEffect(() => { setPilih(0) }, [q])
 
@@ -97,7 +94,11 @@ export default function CariPerintah({ daftar = null }: { daftar?: Perintah[] | 
 
   if (!buka) return null
 
-  const jalankan = (p: Perintah | undefined) => { setBuka(false); setQ(''); p?.jalan?.() }
+  const jalankan = (p: Perintah | undefined) => {
+    setBuka(false); setQ('')
+    if (p?.kunci.startsWith('nav:')) setTerakhir(catatTerakhir(p.kunci))
+    p?.jalan?.()
+  }
 
   const tombol = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') { setBuka(false); return }
@@ -118,7 +119,7 @@ export default function CariPerintah({ daftar = null }: { daftar?: Perintah[] | 
                       borderBottom: '1px solid var(--c-border)' }}>
           <Search size={16} style={{ color: 'var(--c-text3)' }} />
           <input autoFocus value={q} onChange={e => setQ(e.target.value)} onKeyDown={tombol}
-            placeholder="Cari layar atau perintah…"
+            placeholder={daftar ? 'Cari tab atau perintah…' : 'Cari layar, perintah, atau ID kayu…'}
             style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent',
                      fontSize: 14, color: 'var(--c-text)' }} />
           <kbd style={{ border: '1px solid var(--c-border)', borderRadius: 4, padding: '1px 5px',
