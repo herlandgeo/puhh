@@ -19,7 +19,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{delete, post, put},
+    routing::{delete, get, post, put},
     Json, Router,
 };
 use serde_json::{json, Map, Value};
@@ -27,7 +27,8 @@ use serde_json::{json, Map, Value};
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/master/blok", post(tambah_blok))
-        .route("/api/master/blok/{kode}", put(edit_blok))
+        .route("/api/master/blok/{kode}", put(edit_blok).delete(hapus_blok))
+        .route("/api/master/blok/{kode}/carry-over", get(pratinjau_co).post(carry_over))
         .route("/api/master/blok/sync", post(sync_blok))
         .route("/api/master/blok/sync-dari-pengukuran", post(sync_blok))
         .route("/api/master/jenis", post(tambah_jenis))
@@ -282,6 +283,167 @@ async fn sync_blok(u: AuthUser, State(s): State<AppState>) -> Hasil {
     }
     let n = tambah.len();
     Ok(Json(json!({ "ok": true, "ditambahkan": tambah, "jumlah": n })).into_response())
+}
+
+/// Semua tabel yang menyimpan kode blok; blok hanya boleh dihapus bila tak satu pun memakainya.
+const TABEL_BERBLOK: [&str; 15] = [
+    "t_lhc", "t_lhc_pengukuran", "t_lhp_batang", "t_penarikan_kayu", "t_klaim_penarikan", "t_tidak_diukur",
+    "t_lapor_sipashut", "t_laporan_harian", "t_realisasi_luas_petak", "m_luas_petak", "m_rencana_operasional",
+    "m_tpn", "m_petak", "m_customer_po_blok", "m_customer_perpanjangan_blok",
+];
+
+async fn hapus_blok(u: AuthUser, State(s): State<AppState>, Path(kode): Path<String>) -> Hasil {
+    u.butuh_role("operator")?;
+    u.butuh_izin(&s.pool, IZIN).await?;
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    let q = TABEL_BERBLOK
+        .iter()
+        .map(|t| format!("SELECT '{t}' AS tabel WHERE EXISTS (SELECT 1 FROM {t} WHERE LOWER(TRIM(kode_blok))=LOWER(TRIM($1)))"))
+        .collect::<Vec<_>>()
+        .join(" UNION ALL ");
+    let dipakai = db::semua_di(&mut tx, sqlx::query(&q).bind(&kode)).await?;
+    if !dipakai.is_empty() {
+        let nama: Vec<&str> = dipakai.iter().filter_map(|r| r.get("tabel").and_then(Value::as_str)).collect();
+        return galat(StatusCode::CONFLICT, &format!("Blok masih punya data, tidak bisa dihapus ({})", nama.join(", ")));
+    }
+    if db::jalankan(&mut tx, sqlx::query("DELETE FROM m_blok_rkt WHERE kode_blok=$1").bind(&kode)).await? == 0 {
+        return galat(StatusCode::NOT_FOUND, "Blok tidak ditemukan");
+    }
+    tx.commit().await.map_err(db::galat_db)?;
+    ok()
+}
+
+// ── CARRY OVER ─────────────────────────────────────────────
+
+/// Kode blok CO: `-CO` disisipkan sebelum tahun (`THPB-KUKAR-RKT 2026` → `THPB-KUKAR-RKT-CO 2026`).
+/// None = blok sudah CO, atau kodenya tidak diakhiri tahun.
+fn kode_co(kode: &str) -> Option<String> {
+    let k = kode.trim();
+    if blok_co(&k.to_uppercase()) {
+        return None;
+    }
+    let awalan = k.trim_end_matches(|c: char| c.is_ascii_digit());
+    if k.len() - awalan.len() != 4 {
+        return None;
+    }
+    let tahun = &k[awalan.len()..];
+    let awalan = awalan.trim_end_matches(|c: char| c == '-' || c.is_whitespace());
+    (!awalan.is_empty()).then(|| format!("{awalan}-CO {tahun}"))
+}
+
+/// Tujuan pindah: blok biasa → blok CO-nya (belum tentu ada di master); blok CO → blok asal di master.
+fn blok_tujuan(asal: &str, master: &[(String, Option<String>)]) -> Option<(String, String)> {
+    let sama = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+    let (kode, tahun) = if blok_co(&asal.to_uppercase()) {
+        let (k, t) = master.iter().find(|(k, _)| kode_co(k).is_some_and(|co| sama(&co, asal)))?;
+        (k.clone(), t.clone())
+    } else {
+        let baru = kode_co(asal)?;
+        match master.iter().find(|(k, _)| sama(k, &baru)) {
+            Some((k, t)) => (k.clone(), t.clone()),
+            None => (baru, None),
+        }
+    };
+    let tahun = tahun.filter(|t| !t.is_empty()).unwrap_or_else(|| tahun_blok(&kode));
+    Some((kode, tahun))
+}
+
+/// Pohon LHC satu blok. `sisa` = belum ada di Pengukuran; `kunci` = petaknya sudah ada di Buku Ukur / LHP
+/// (dicocokkan lewat blok+petak di dokumen itu ATAU barcode pohonnya), jadi petaknya tidak boleh dipindah.
+const SQL_POHON_CO: &str = r"WITH produksi AS (
+    SELECT UPPER(regexp_replace(TRIM(id_barcode), '\.\d+$', '')) AS bc, kode_blok, UPPER(TRIM(petak)) AS petak
+      FROM t_lhp_batang WHERE status_baris <> 'VOID'
+    UNION ALL
+    SELECT UPPER(regexp_replace(TRIM(p.id_barcode), '\.\d+$', '')), p.kode_blok, UPPER(TRIM(p.petak))
+      FROM t_buku_ukur b JOIN t_lhc_pengukuran p ON p.id_kayu = b.id_batang
+), lhc AS (
+    SELECT id, UPPER(TRIM(id_petak)) AS petak, UPPER(TRIM(COALESCE(id_barcode, ''))) AS bc
+      FROM t_lhc WHERE kode_blok = $1 AND COALESCE(TRIM(id_petak), '') <> ''
+), kunci AS (
+    SELECT COALESCE(petak, '') AS petak FROM produksi WHERE kode_blok = $1
+    UNION
+    SELECT petak FROM lhc WHERE bc IN (SELECT bc FROM produksi WHERE bc IS NOT NULL AND bc <> '')
+), pohon AS (
+    SELECT id, petak,
+           bc NOT IN (SELECT UPPER(regexp_replace(TRIM(id_barcode), '\.\d+$', ''))
+                        FROM t_lhc_pengukuran WHERE id_barcode IS NOT NULL) AS sisa,
+           petak IN (SELECT petak FROM kunci) AS kunci
+      FROM lhc
+)";
+
+async fn tujuan_co(c: &mut sqlx::PgConnection, asal: &str) -> Result<(String, String), ApiError> {
+    let master: Vec<(String, Option<String>)> = db::semua_di(c, sqlx::query("SELECT kode_blok, tahun_rkt FROM m_blok_rkt"))
+        .await?
+        .iter()
+        .map(|r| {
+            let t = |k: &str| r.get(k).and_then(Value::as_str).map(str::to_string);
+            (t("kode_blok").unwrap_or_default(), t("tahun_rkt"))
+        })
+        .collect();
+    if !master.iter().any(|(k, _)| k == asal) {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "Blok tidak ditemukan"));
+    }
+    blok_tujuan(asal, &master).ok_or_else(|| {
+        ApiError::new(StatusCode::BAD_REQUEST, "Kode blok tidak diakhiri tahun, atau blok asal dari blok CO ini tidak ada di master")
+    })
+}
+
+async fn pratinjau_co(u: AuthUser, State(s): State<AppState>, Path(asal): Path<String>) -> Hasil {
+    u.butuh_role("operator")?;
+    u.butuh_izin(&s.pool, IZIN).await?;
+    let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
+    let (tujuan, tahun) = tujuan_co(&mut c, &asal).await?;
+    let q = format!(
+        "{SQL_POHON_CO} SELECT petak, COUNT(*) FILTER (WHERE sisa) AS pindah, COUNT(*) FILTER (WHERE NOT sisa) AS tinggal,
+         bool_or(kunci) AS terkunci FROM pohon GROUP BY petak ORDER BY petak"
+    );
+    let petak = db::semua_di(&mut c, sqlx::query(&q).bind(&asal)).await?;
+    Ok(Json(json!({ "tujuan": tujuan, "tahun_rkt": tahun, "petak": petak })).into_response())
+}
+
+/// Hanya `t_lhc` yang diubah: pengukuran dan dokumen lain tetap di blok asal.
+async fn carry_over(u: AuthUser, State(s): State<AppState>, Path(asal): Path<String>, Badan(d): Badan) -> Hasil {
+    u.butuh_role("operator")?;
+    u.butuh_izin(&s.pool, IZIN).await?;
+    let petak: Vec<String> = d
+        .get("petak")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(|x| x.trim().to_uppercase()).filter(|x| !x.is_empty()).collect())
+        .unwrap_or_default();
+    if petak.is_empty() {
+        return salah("Pilih minimal satu petak");
+    }
+    let mut tx = db::transaksi(&s.pool, &u.uid()).await?;
+    let (tujuan, tahun) = tujuan_co(&mut tx, &asal).await?;
+    let q = format!("{SQL_POHON_CO} SELECT DISTINCT petak FROM pohon WHERE kunci AND petak = ANY($2) ORDER BY petak");
+    let ditolak = db::semua_di(&mut tx, sqlx::query(&q).bind(&asal).bind(&petak)).await?;
+    if !ditolak.is_empty() {
+        let nama: Vec<&str> = ditolak.iter().filter_map(|r| r.get("petak").and_then(Value::as_str)).collect();
+        return salah(&format!("Petak sudah ada di Buku Ukur/LHP, tidak bisa dipindahkan: {}", nama.join(", ")));
+    }
+    db::jalankan(
+        &mut tx,
+        sqlx::query(
+            "INSERT INTO m_blok_rkt(kode_blok, nama_blok, tahun_rkt, jenis_hutan)
+             SELECT $2, $2, $3, jenis_hutan FROM m_blok_rkt WHERE kode_blok=$1
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(&asal)
+        .bind(&tujuan)
+        .bind(&tahun),
+    )
+    .await?;
+    let q = format!(
+        "{SQL_POHON_CO} UPDATE t_lhc SET kode_blok=$2, tahun_rkt=$3
+         WHERE id IN (SELECT id FROM pohon WHERE sisa AND NOT kunci AND petak = ANY($4))"
+    );
+    let jumlah = db::jalankan(&mut tx, sqlx::query(&q).bind(&asal).bind(&tujuan).bind(&tahun).bind(&petak)).await?;
+    if jumlah == 0 {
+        // transaksi dibatalkan, jadi blok CO kosong tidak ikut terbuat
+        return salah("Tidak ada sisa pohon di petak yang dipilih");
+    }
+    tx.commit().await.map_err(db::galat_db)?;
+    Ok(Json(json!({ "ok": true, "tujuan": tujuan, "jumlah": jumlah })).into_response())
 }
 
 // ── JENIS KAYU ─────────────────────────────────────────────
@@ -975,5 +1137,20 @@ mod tests {
         assert_eq!(tahun_blok("COBA 2024"), "2024"); // 'CO' di 'COBA' bukan penanda carry over
         assert_eq!(jenis_blok("tptj-x"), "TPTJ");
         assert_eq!(jenis_blok("lain"), "THPB");
+    }
+
+    #[test]
+    fn blok_carry_over_pergi_dan_kembali() {
+        assert_eq!(kode_co("THPB-KUKAR-RKT 2026").as_deref(), Some("THPB-KUKAR-RKT-CO 2026"));
+        assert_eq!(kode_co("THPB-KUKAR-RKT-2026").as_deref(), Some("THPB-KUKAR-RKT-CO 2026"));
+        assert_eq!(kode_co("THPB-KUKAR-RKT-CO 2026"), None);
+        assert_eq!(kode_co("THPB 12345"), None);
+        assert_eq!(kode_co("2026"), None);
+        let master = vec![("THPB-KUKAR-RKT-2026".to_string(), Some("2026".to_string()))];
+        let pergi = blok_tujuan("THPB-KUKAR-RKT-2026", &master);
+        assert_eq!(pergi, Some(("THPB-KUKAR-RKT-CO 2026".into(), "2027".into())));
+        let kembali = blok_tujuan("THPB-KUKAR-RKT-CO 2026", &master);
+        assert_eq!(kembali, Some(("THPB-KUKAR-RKT-2026".into(), "2026".into())));
+        assert_eq!(blok_tujuan("LAIN-CO 2020", &master), None);
     }
 }
