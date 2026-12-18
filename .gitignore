@@ -109,3 +109,4 @@ plugins/*/dist/
 .claude/launch.json
 Evaluasi_2026/
 PUHH_Mobile_Panduan.pdf
+!backend-rs/tests/db_uji/seed_ci.sql

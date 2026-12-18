@@ -149,7 +149,7 @@ Database `sipuhh_uji` (milik role `sipuhh_uji`) di layanan Windows `postgresql-x
 cd backend-rs && cargo test --lib     # uji unit (CI: cargo test --locked)
 ```
 
-Uji yang butuh DB nyata ada di `backend-rs/tests/db_uji/` dan hanya boleh diarahkan ke DB uji lokal (lihat di atas). Logika murni (hitung, parser, aturan izin) diuji di modul `#[cfg(test)]` berkasnya sendiri.
+Uji yang butuh DB nyata ada di `backend-rs/tests/db_uji/` dan hanya boleh diarahkan ke DB uji lokal (lihat di atas). **CI** (`test-db.yml`, sejak 2026-12-11): skema dibangun dari nol (init_db.sql → Alembic → DDL Rust saat server menyala) di PostgreSQL 17, diisi `tests/db_uji/seed_ci.sql` (data sintetis), lalu `uji_jual_banyak`, `uji_race`, `uji_lhp_pengukuran`, `uji_rls` dijalankan. Jadi migrasi/DDL yang gagal di DB kosong juga ketahuan. Uji DB baru: data yang dibutuhkan ditambahkan ke `seed_ci.sql`. Logika murni (hitung, parser, aturan izin) diuji di modul `#[cfg(test)]` berkasnya sendiri.
 
 ---
 
