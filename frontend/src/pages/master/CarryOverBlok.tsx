@@ -1,5 +1,5 @@
 /**
- * Pindahkan sisa pohon LHC per petak ke blok Carry Over, atau kembali dari blok CO ke blok asalnya.
+ * Pindahkan petak (pohon LHC + pengukurannya) ke blok Carry Over, atau kembali dari blok CO ke blok asalnya.
  */
 import { useState } from 'react'
 import toast from 'react-hot-toast'
@@ -51,7 +51,7 @@ export function CarryOverBlok({ blok, onClose, onSelesai }: { blok: Rec[]; onClo
       {info && (
         <>
           <p className="my-2 text-sm">Tujuan: <b className="font-mono">{info.tujuan}</b> · Tahun RKT {info.tahun_rkt}.
-            Petak yang sudah ada di Buku Ukur/LHP tidak bisa dipindahkan; pohon yang sudah diukur tetap di blok asal.</p>
+            Data pengukuran ikut pindah. Petak yang sudah ada di Buku Ukur/LHP tidak bisa dipindahkan.</p>
           <div className="overflow-auto" style={{ maxHeight: 280 }}>
             <table className="tbl">
               <thead>
@@ -69,8 +69,8 @@ export function CarryOverBlok({ blok, onClose, onSelesai }: { blok: Rec[]; onClo
                       onChange={e => setPilih(s => e.target.checked ? [...s, p.petak] : s.filter(x => x !== p.petak))}/></td>
                     <td>{p.petak}</td>
                     <td className="num">{fmtInt(bisa(p) ? p.pindah : 0)}</td>
-                    <td className="num">{fmtInt(p.tinggal)}</td>
-                    <td>{p.terkunci ? 'Sudah ada di Buku Ukur/LHP' : Number(p.pindah) ? '' : 'Tidak ada sisa pohon'}</td>
+                    <td className="num">{fmtInt(p.diukur)}</td>
+                    <td>{p.terkunci ? 'Sudah ada di Buku Ukur/LHP' : ''}</td>
                   </tr>
                 ))}
                 {!petak.length && <tr><td colSpan={5}>Belum ada data</td></tr>}

@@ -5,7 +5,7 @@ Petak RKT yang belum selesai dikerjakan dipindah ke blok CO, supaya sisanya dike
 dan Pengukuran, LHP, serta laporan mengikuti blok baru.
 
 ## Pilihan yang dipertimbangkan
-1. **Hanya sisa pohon yang pindah (dipilih).** Dokumen dan laporan tahun asal tidak berubah.
+1. **Petak tanpa Buku Ukur/LHP pindah (dipilih).** Dokumen dan laporan tahun asal tidak berubah.
 2. Seluruh petak pindah berikut riwayatnya. Ditolak: laporan yang sudah diserahkan akan berbeda bila dicetak ulang.
 
 ## Cara kerja
@@ -17,9 +17,11 @@ dan Pengukuran, LHP, serta laporan mengikuti blok baru.
 ## Aturan data
 - **Petak ditolak** bila sudah punya data di Buku Ukur atau LHP non-VOID (dicocokkan lewat blok+petak dokumen
   itu atau barcode pohonnya).
-- **Sisa pohon** = baris `t_lhc` petak itu yang barcodenya belum ada di Pengukuran (akhiran `.NN` diabaikan).
-- Yang diubah hanya `t_lhc.kode_blok` dan `t_lhc.tahun_rkt`, dalam satu transaksi.
-- Tidak diubah: Pengukuran, LHP, penjualan, penarikan, klaim, SIPASHUT, luas petak, rencana operasional, PO, TPn.
+- Di petak yang tidak ditolak, **seluruh pohon LHC beserta pengukurannya** pindah
+  (diubah 2026-12-19; sebelumnya hanya pohon yang belum diukur).
+- Yang diubah: `t_lhc.kode_blok`/`tahun_rkt` dan `t_lhc_pengukuran.kode_blok`, dalam satu transaksi.
+- Tidak diubah: LHP, penjualan, penarikan, klaim, SIPASHUT, luas petak, rencana operasional (tahun berikutnya
+  dibuat baru), PO, TPn.
 
 ## Perbaikan setelah dipindah
 - Pindahkan balik: pilih blok CO sebagai blok asal; tujuannya blok asalnya.
@@ -39,4 +41,4 @@ Perubahan tercatat di audit log.
 - Penyalinan luas petak dan rencana operasional ke blok CO; diisi manual di Master bila diperlukan.
 
 ## Uji
-Uji unit untuk pembentukan kode CO; uji di DB uji: pohon terukur tetap, sisa pindah, jumlah total LHC tidak berubah.
+Uji unit untuk pembentukan kode CO; uji di DB uji: pohon dan pengukurannya pindah lalu kembali, jumlah total LHC tidak berubah.

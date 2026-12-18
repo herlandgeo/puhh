@@ -348,7 +348,7 @@ fn blok_tujuan(asal: &str, master: &[(String, Option<String>)]) -> Option<(Strin
     Some((kode, tahun))
 }
 
-/// Pohon LHC satu blok. `sisa` = belum ada di Pengukuran; `kunci` = petaknya sudah ada di Buku Ukur / LHP
+/// Pohon LHC satu blok. `diukur` = sudah ada di Pengukuran (ikut pindah); `kunci` = petaknya sudah ada di Buku Ukur / LHP
 /// (dicocokkan lewat blok+petak di dokumen itu ATAU barcode pohonnya), jadi petaknya tidak boleh dipindah.
 const SQL_POHON_CO: &str = r"WITH produksi AS (
     SELECT UPPER(regexp_replace(TRIM(id_barcode), '\.\d+$', '')) AS bc, kode_blok, UPPER(TRIM(petak)) AS petak
@@ -365,8 +365,8 @@ const SQL_POHON_CO: &str = r"WITH produksi AS (
     SELECT petak FROM lhc WHERE bc IN (SELECT bc FROM produksi WHERE bc IS NOT NULL AND bc <> '')
 ), pohon AS (
     SELECT id, petak,
-           bc NOT IN (SELECT UPPER(regexp_replace(TRIM(id_barcode), '\.\d+$', ''))
-                        FROM t_lhc_pengukuran WHERE id_barcode IS NOT NULL) AS sisa,
+           bc IN (SELECT UPPER(regexp_replace(TRIM(id_barcode), '\.\d+$', ''))
+                    FROM t_lhc_pengukuran WHERE id_barcode IS NOT NULL) AS diukur,
            petak IN (SELECT petak FROM kunci) AS kunci
       FROM lhc
 )";
@@ -394,14 +394,14 @@ async fn pratinjau_co(u: AuthUser, State(s): State<AppState>, Path(asal): Path<S
     let mut c = db::koneksi_tulis(&s.pool, &u.uid()).await?;
     let (tujuan, tahun) = tujuan_co(&mut c, &asal).await?;
     let q = format!(
-        "{SQL_POHON_CO} SELECT petak, COUNT(*) FILTER (WHERE sisa) AS pindah, COUNT(*) FILTER (WHERE NOT sisa) AS tinggal,
+        "{SQL_POHON_CO} SELECT petak, COUNT(*) AS pindah, COUNT(*) FILTER (WHERE diukur) AS diukur,
          bool_or(kunci) AS terkunci FROM pohon GROUP BY petak ORDER BY petak"
     );
     let petak = db::semua_di(&mut c, sqlx::query(&q).bind(&asal)).await?;
     Ok(Json(json!({ "tujuan": tujuan, "tahun_rkt": tahun, "petak": petak })).into_response())
 }
 
-/// Hanya `t_lhc` yang diubah: pengukuran dan dokumen lain tetap di blok asal.
+/// Yang pindah: `t_lhc` dan `t_lhc_pengukuran` petak itu; rencana operasional dan dokumen lain tetap.
 async fn carry_over(u: AuthUser, State(s): State<AppState>, Path(asal): Path<String>, Badan(d): Badan) -> Hasil {
     u.butuh_role("operator")?;
     u.butuh_izin(&s.pool, IZIN).await?;
@@ -433,17 +433,25 @@ async fn carry_over(u: AuthUser, State(s): State<AppState>, Path(asal): Path<Str
         .bind(&tahun),
     )
     .await?;
+    // Pengukuran dulu: pencocokan barcodenya membaca pohon yang masih di blok asal.
+    let q = format!(
+        "{SQL_POHON_CO} UPDATE t_lhc_pengukuran SET kode_blok=$2
+         WHERE kode_blok=$1 AND (UPPER(TRIM(petak)) = ANY($3)
+            OR UPPER(regexp_replace(TRIM(id_barcode), '\\.\\d+$', '')) IN
+               (SELECT bc FROM lhc WHERE bc <> '' AND petak = ANY($3)))"
+    );
+    let diukur = db::jalankan(&mut tx, sqlx::query(&q).bind(&asal).bind(&tujuan).bind(&petak)).await?;
     let q = format!(
         "{SQL_POHON_CO} UPDATE t_lhc SET kode_blok=$2, tahun_rkt=$3
-         WHERE id IN (SELECT id FROM pohon WHERE sisa AND NOT kunci AND petak = ANY($4))"
+         WHERE id IN (SELECT id FROM pohon WHERE NOT kunci AND petak = ANY($4))"
     );
     let jumlah = db::jalankan(&mut tx, sqlx::query(&q).bind(&asal).bind(&tujuan).bind(&tahun).bind(&petak)).await?;
     if jumlah == 0 {
         // transaksi dibatalkan, jadi blok CO kosong tidak ikut terbuat
-        return salah("Tidak ada sisa pohon di petak yang dipilih");
+        return salah("Tidak ada pohon LHC di petak yang dipilih");
     }
     tx.commit().await.map_err(db::galat_db)?;
-    Ok(Json(json!({ "ok": true, "tujuan": tujuan, "jumlah": jumlah })).into_response())
+    Ok(Json(json!({ "ok": true, "tujuan": tujuan, "jumlah": jumlah, "diukur": diukur })).into_response())
 }
 
 // ── JENIS KAYU ─────────────────────────────────────────────

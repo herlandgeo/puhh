@@ -22,19 +22,23 @@ H = {'Authorization': f'Bearer {tok}'}
 ASAL, CO = 'THPB-KUKAR-RKT 2026', 'THPB-KUKAR-RKT-CO 2026'
 co_url = lambda b: f'{BASE}/api/master/blok/{quote(b)}/carry-over'
 
+def hitung_ukur():
+    c.execute("SELECT kode_blok, COUNT(*) FROM t_lhc_pengukuran WHERE kode_blok IN (%s,%s) GROUP BY 1 ORDER BY 1", (ASAL, CO))
+    return c.fetchall()
+
 def hitung():
     c.execute("SELECT kode_blok, tahun_rkt, COUNT(*) FROM t_lhc WHERE kode_blok IN (%s,%s) GROUP BY 1,2 ORDER BY 1,2", (ASAL, CO))
     return c.fetchall()
 
-awal = hitung()
+awal, awal_ukur = hitung(), hitung_ukur()
 c.execute("SELECT 1 FROM m_blok_rkt WHERE kode_blok=%s", (CO,))
 assert c.fetchone() is None, 'blok CO sudah ada; pulihkan DB uji dulu'
 
 p = requests.get(co_url(ASAL), headers=H, timeout=120).json()
 assert p['tujuan'] == CO and p['tahun_rkt'] == '2027', p
-bersih = next(x for x in p['petak'] if not x['terkunci'] and x['pindah'] > 0)
+bersih = next(x for x in p['petak'] if not x['terkunci'] and x['diukur'] > 0)
 kunci = next(x for x in p['petak'] if x['terkunci'])
-print('petak', len(p['petak']), 'terkunci', sum(x['terkunci'] for x in p['petak']), 'uji', bersih['petak'], bersih['pindah'])
+print('petak', len(p['petak']), 'terkunci', sum(x['terkunci'] for x in p['petak']), 'uji', bersih['petak'], bersih['pindah'], 'diukur', bersih['diukur'])
 
 r = requests.post(co_url(ASAL), headers=H, timeout=120, json={'petak': [bersih['petak'], kunci['petak']]})
 assert r.status_code == 400 and kunci['petak'] in r.text and hitung() == awal, r.text
@@ -43,6 +47,8 @@ r = requests.post(co_url(ASAL), headers=H, timeout=300, json={'petak': [bersih['
 assert r.status_code == 200 and r.json()['jumlah'] == bersih['pindah'], r.text
 assert sum(n for *_, n in hitung()) == sum(n for *_, n in awal)
 assert (CO, '2027', bersih['pindah']) in hitung(), hitung()
+# pengukuran ikut pindah
+assert r.json()['diukur'] > 0 and (CO, r.json()['diukur']) in hitung_ukur(), (r.text, hitung_ukur())
 
 r = requests.delete(f'{BASE}/api/master/blok/{quote(CO)}', headers=H, timeout=60)
 assert r.status_code == 409 and 't_lhc' in r.text, r.text
@@ -50,7 +56,7 @@ assert r.status_code == 409 and 't_lhc' in r.text, r.text
 p = requests.get(co_url(CO), headers=H, timeout=120).json()
 assert p['tujuan'] == ASAL and p['tahun_rkt'] == '2026', p
 r = requests.post(co_url(CO), headers=H, timeout=300, json={'petak': [bersih['petak']]})
-assert r.status_code == 200 and hitung() == awal, r.text
+assert r.status_code == 200 and hitung() == awal and hitung_ukur() == awal_ukur, r.text
 
 r = requests.delete(f'{BASE}/api/master/blok/{quote(CO)}', headers=H, timeout=60)
 assert r.status_code == 200, r.text
