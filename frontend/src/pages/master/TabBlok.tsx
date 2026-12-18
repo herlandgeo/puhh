@@ -2,11 +2,13 @@
  * Master Blok RKT.
  */
 import { useState, useEffect } from 'react'
-import { Plus, Edit2, Database } from 'lucide-react'
+import { Plus, Edit2, Database, ArrowRightLeft, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import api from '../../utils/api'
+import api, { menungguPersetujuan } from '../../utils/api'
 import TabelAtribut from '../../components/TabelAtribut'
 import { useAuth } from '../../hooks/useAuth'
+import { useConfirm } from '../../components/ConfirmModal'
+import { CarryOverBlok } from './CarryOverBlok'
 import { FormCard, fmt, fmtV } from './shared'
 import type { Rec } from '../../types/data'
 import { tinggiVh } from '../../utils/tinggi'
@@ -17,6 +19,17 @@ export function TabBlok() {
   const [loading, setLoading] = useState(true)
   const [form, setForm]   = useState<Rec | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const [co, setCo] = useState(false)
+  const konfirmasi = useConfirm()
+
+  const hapus = async (r: Rec) => {
+    if (!(await konfirmasi({ title: 'Hapus Blok', message: `Hapus blok "${r.kode_blok}"? Hanya bisa bila blok tidak punya data sama sekali.`, confirmText: 'Ya, Hapus' }))) return
+    try {
+      const res = await api.delete(`/master/blok/${encodeURIComponent(r.kode_blok)}`)
+      if (!menungguPersetujuan(res)) toast.success('Blok dihapus')
+      load()
+    } catch {}
+  }
 
   const load = async () => {
     setLoading(true)
@@ -55,11 +68,14 @@ export function TabBlok() {
             <button onClick={handleSync} disabled={syncing} className="btn btn-secondary btn-sm">
               <Database size={13}/> {syncing?'Sinkronisasi…':'Sync dari LHC/LHP/Renop'}
             </button>
+            <button onClick={() => setCo(true)} className="btn btn-secondary btn-sm"><ArrowRightLeft size={13}/> Carry Over</button>
             <button onClick={() => setForm({kode_blok:'',nama_blok:'',tahun_rkt:String(new Date().getFullYear()),jenis_hutan:'THPB',luas_ha:''})}
               className="btn btn-primary btn-sm"><Plus size={13}/> Tambah</button>
           </>
         )}
       </div>
+
+      {co && <CarryOverBlok blok={rows} onClose={() => setCo(false)} onSelesai={() => { setCo(false); load() }}/>}
 
       {form && (
         <FormCard title={form._edit ? 'Edit Blok' : 'Tambah Blok'} onClose={()=>setForm(null)}>
@@ -119,8 +135,8 @@ export function TabBlok() {
     { kunci: 'lhp_total', label: 'LHP', lebar: 70, num: true, nilai: r => Number(r.lhp_total)||0, format: v => fmt(v), jumlah: true },
     { kunci: 'lhp_volume', label: 'Vol LHP (m³)', lebar: 100, num: true, nilai: r => Number(r.lhp_volume)||0, format: fmtV, jumlah: true, labelJumlah: 'Vol LHP' },
     { kunci: 'status', label: 'Status', lebar: 85, render: r => r.status==='Aktif'?<span className="badge badge-teal">Aktif</span>:<span className="badge" style={{background:'var(--t-abu-bg)',color:'var(--t-abu-tx2)'}}>Nonaktif</span> },
-    hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 55, urut: false, salin: false, nilai: () => '',
-      render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button></span>) },
+    hasRole('admin') && { kunci: 'aksi', label: 'Aksi', lebar: 70, urut: false, salin: false, nilai: () => '',
+      render: r => (<span className="flex gap-1" onClick={e => e.stopPropagation()}><button onClick={()=>setForm({...r,_edit:true})} className="ta-alat" title="Edit"><Edit2 size={12}/></button><button onClick={()=>hapus(r)} className="ta-alat" title="Hapus" aria-label={`Hapus ${r.kode_blok}`} style={{ color: 'var(--c-danger)' }}><Trash2 size={12}/></button></span>) },
   ]}
           baris={rows} memuat={loading} tinggi={tinggiVh(330)}
         />

@@ -53,6 +53,9 @@ Middleware `persetujuan::tahan` (lapisan di luar `catat_aktivitas`): POST/PUT/PA
 - Laporan → PSDH/DR tab Per No. LHP ikut menampilkan LHP stapel (lencana Stapel, tombol membuka modal stapel).
 - Zoom: `.app-main`/`.wd-kertas` diberi `maxWidth` = lebar ÷ faktor zoom, supaya zoom out melebarkan tabel.
 
+### Carry Over petak & hapus blok (`master_tulis.rs`, `pages/master/CarryOverBlok.tsx`)
+`GET|POST /api/master/blok/{kode}/carry-over` {petak[]}: blok biasa → `…-CO <tahun>` (dibuat bila belum ada, Tahun RKT +1); blok CO → blok asalnya. Petak yang sudah ada di Buku Ukur / LHP non-VOID ditolak; seluruh pohon petak itu pindah beserta pengukurannya (`t_lhc.kode_blok`/`tahun_rkt`, `t_lhc_pengukuran.kode_blok`); rencana operasional dan dokumen lain tetap. `DELETE /api/master/blok/{kode}` hanya bila tak ada tabel di `TABEL_BERBLOK` yang memakainya (tabel baru berkolom `kode_blok` wajib ditambahkan di sana). Uji DB: `tests/db_uji/uji_carry_over.py`.
+
 ### DKDS / Afkir kayu bulat (`backend-rs/src/afkir_kb.rs`, `pages/AfkirKbPage.tsx`, rute `/afkir-kb`)
 Dokumen DKDS atau AFKIR berisi batang LHP utuh / potongan bucking (sekali pakai). Batang/potongan → status `AFKIR` (keluar dari stok `AKTIF`, tak bisa dijual); hapus dokumen → kembali `AKTIF`. Hanya AKTIF yang boleh masuk (DIBUCKING → masukkan potongannya). `POST /api/afkir-kb/resolve {ids}` (baca saja), `GET/POST /api/afkir-kb`, `GET/PUT/DELETE /api/afkir-kb/{id}`. Laporan mengeluarkannya dari stok sejak tanggal dokumen: **LMKB** (layar = kolom keluar; Excel = kolom DKDS untuk dokumen DKDS, kolom WO untuk AFKIR; `lap_lmkb::keluar_afkir`, saldo awal ikut), **BA Stok Opname** (`Data::afkir`, kolom "DKDS / Kayu Afkir / Selisih Bucking" = `Data::lain`, paragraf VII.b dan baris ringkasan layar), **Rekap Bulanan** (stok).
 
